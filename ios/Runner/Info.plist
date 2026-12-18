@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Cbs Flutter</string>
+	<string>Alfredo</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>cbs_flutter</string>
+	<string>alfredo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -45,5 +45,13 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Alfredo looks at your ingredients to add them to the pantry.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo of your ingredients or of a pan you have a question about.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Say next, repeat or pause when your hands are wet.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Alfredo turns what you say while cooking into commands.</string>
 </dict>
 </plist>

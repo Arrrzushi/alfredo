@@ -1,419 +1,81 @@
-<div align="center">
+# Alfredo
 
-# 🧠 **ALFREDO**
+A cooking app that plans every dish of an Indian meal around your burners and your hands, so it all lands hot together.
 
-### *Your AI Kitchen Companion - See, Hear, and Cook Smarter*
+![A finished thali in Alfredo: dal, aloo gobi, raita, rice and phulka, steaming](docs/finish.jpg)
 
-[![Flutter](https://img.shields.io/badge/Built_with-Flutter-02569B?style=for-the-badge\&logo=flutter\&logoColor=white)](https://flutter.dev)
-[![AI Powered](https://img.shields.io/badge/AI-Powered-FF6B6B?style=for-the-badge\&logo=ai\&logoColor=white)](https://gemini.google.com)
-[![Voice First](https://img.shields.io/badge/Voice-First-8E44AD?style=for-the-badge\&logo=mic\&logoColor=white)]()
-[![Vision](https://img.shields.io/badge/Computer-Vision-27AE60?style=for-the-badge\&logo=eye\&logoColor=white)]()
+Recipe apps tell you how to make one dish. Dinner at home is five, on three burners, with two hands. Alfredo takes the dishes you want on the plate, breaks them into steps and weaves the steps into one timeline. Then it stands next to you and says what to do next.
 
-**🎤 Voice-First Cooking Assistant | 👁️ Real-Time Food Vision | 🧠 Intelligent Recipe AI**
+## What it does
 
-*"Your kitchen, but with a brain and a voice"*
+- You lay a thali by dragging or tapping dishes. There are ten, from dal tadka to sooji halwa, and the amounts follow the number of people.
+- It works out one plan for the whole meal: what your hands do, what each burner does, and when to start so dinner is at eight.
+- Cook mode shows one instruction in the largest type that fits, with the time as a ring of flames that go out one by one. It reads each step aloud and listens for "next", "repeat", "how long", "pause" and "five more minutes", in English or Hindi. Swiping and arrow keys work too.
+- If you fall behind, everything after it moves and you are told the new time.
+- The pantry knows what you have and what has to be used soon. It decides which dishes are offered first, and the shopping list is simply what is missing.
+- A practice run plays the whole meal at a minute a second.
 
-[🚀 Features](#-features) • [🛠️ Tech Magic](#️-tech-magic) • [🏗️ Architecture](#️-architecture) • [📦 Get Started](#-get-started) • [🎥 See It in Action](#-see-it-in-action)
+![The home screen, the plan, and cook mode](docs/screens.jpg)
 
----
+## How the planning works
 
-</div>
+The planner is plain Dart in `lib/engine`, with no Flutter in it.
 
-## 🎯 **What is Alfredo?**
+Each dish is a small graph of steps. A step knows how long it takes for this many people, whether it needs your hands, a burner, or both, what has to come before it, and how long the result can wait before it suffers. Dal can simmer for a while. Phulkas cannot.
 
-Imagine having a **kitchen assistant** that can see what you're cooking, understand what you're saying, and help you create amazing meals - all hands-free. That's Alfredo.
+Two things are scarce: one pair of hands, and the burners you said you have. The planner tries several hundred orders. For each it places the steps as early as they fit, then pushes everything back towards the serving time, so food is finished as late as possible. It keeps the plan with the shortest total time and the least hot food standing around. The search is seeded, so the same meal always gives the same plan.
 
-### **The Problem We Solve**
+A typical dinner of dal, rice, aloo gobi, phulka and raita for four comes out at 65 minutes on two or more burners, with the four hot dishes ready within six minutes of each other. On one burner it is 83 minutes and 15 minutes apart, and the app says so instead of hiding it.
 
-> *"Cooking should be creative, not chaotic. But between dirty hands, recipe books, and phone screens, the joy gets lost in the process."*
+Saying "I need five more minutes" plans the rest again from where you are. What is already cooking stays where it is, and the old order is tried first, so the plan does not jump around under you.
 
-### **Our Solution**
+The tests check every combination of up to five dishes on one to four burners: hands are never in two places, burners are never overbooked, and nothing starts before the step it depends on.
 
-Alfredo combines **real-time computer vision** with **natural voice interaction** to create the world's first truly intelligent kitchen companion. No more touching screens with flour-covered hands!
+## The thali
 
----
+Nothing on the plate is a photo. The steel, the bowls and the food are fragment shaders and a `CustomPainter`, in `shaders` and `lib/ui/thali`. Drag across the bare steel and the light moves over the brushing. While you cook, the bowls fill up with the progress of each dish.
 
-## 🖼️ **See Alfredo in Action**
+![The plan and the plate on a wide screen](docs/wide.jpg)
 
-<div align="center">
+## Run it
 
-<img width="540" height="1206" alt="image" src="https://github.com/user-attachments/assets/10c5ef8b-4dec-4798-a404-bcd553c91092" />
-
-
-*🎯 **Real-time Analysis**: Alfredo identifies paneer and suggests instant recipes*
-*🎤 **Voice Interaction**: "I see you have paneer ready! How about quick Paneer Bhurji?"*
-*⚡ **10-Minute Magic**: Practical, time-sensitive recipe generation*
-
-</div>
-
-**This is Alfredo at work:**
-
-* 👁️ **Sees** your ingredients through camera
-* 🧠 **Understands** what you have available
-* 💡 **Suggests** perfect recipes instantly
-* 🎤 **Guides** you hands-free through cooking
-
----
-
-## ✨ **Why Alfredo Stands Out**
-
-### 🎤 **Talk, Don't Type**
-
-```dart
-// Instead of tapping screens...
-User.says("Add tomatoes to my pantry");
-
-// Alfredo understands and acts
-Pantry.add(item: 'tomatoes', quantity: 500, unit: 'g');
-```
-
-### 👁️ **See What You See**
-
-* **Real-time object detection** - Identifies 1000+ food items
-* **Context-aware suggestions** - Knows what you're working with
-* **Safety monitoring** - Alerts about potential kitchen hazards
-
-### 🧠 **Think Like a Chef**
-
-* **Intelligent pairing** - Suggests flavor combinations
-* **Dietary awareness** - Adapts to your nutritional needs
-* **Waste reduction** - Prioritizes expiring ingredients
-
-### ⚡ **Lightning Fast**
-
-* **<2s response time** for voice commands
-* **Real-time processing** - No annoying delays
-* **Offline capabilities** - Basic functions work without internet
-
----
-
-## 🛠️ **The Tech Magic Behind the Scenes**
-
-### **Frontend Symphony**
-
-| Layer                | Technology        | Purpose                             |
-| -------------------- | ----------------- | ----------------------------------- |
-| **UI Framework**     | Flutter 3.7+      | Beautiful cross-platform experience |
-| **State Management** | Provider          | Reactive, predictable state flows   |
-| **Animations**       | Flutter Native    | Buttery-smooth 60fps interactions   |
-| **Theming**          | Material Design 3 | Adaptive, accessible design system  |
-
-### **AI & Backend Engine**
-
-```yaml
-# The Brain Trust
-gemini_2.5_flash:    # Multimodal understanding
-  - Vision: "What ingredients do I see?"
-  - Language: "What should I cook?"
-  - Reasoning: "What's the best recipe?"
-
-ml_kit:              # On-device intelligence
-  - ObjectDetection: "That's paneer!"
-  - ImageLabeling: "Fresh vegetables detected"
-
-firebase_ecosystem:  # Real-time sync
-  - Firestore: "User data, instantly everywhere"
-  - Auth: "Seamless anonymous access"
-```
-
-### **Voice Pipeline**
+You need Flutter 3.38 or newer.
 
 ```
-🎤 User Speaks
-    ↓
-🔊 STT Conversion (speech_to_text)
-    ↓
-🧠 Intent Recognition (Gemini NLP)
-    ↓
-🛠️ Tool Execution (Pantry/Recipe/Shopping)
-    ↓
-💬 Contextual Response Generation
-    ↓
-🔊 TTS Delivery (flutter_tts)
+flutter pub get
+flutter run -d chrome
 ```
 
----
-
-## 🏗️ **Architecture - Built to Scale**
-
-### **Clean Architecture Layers**
+The same code builds for the browser and for Android. So far it has been tried in the browser, not yet on a phone. The iOS project is set up but has not been built.
 
 ```
-📱 Presentation Layer (UI)
-    ├── Screens (6 major flows)
-    ├── Widgets (Reusable components)
-    └── Providers (State management)
-
-🎯 Domain Layer (Business Logic)
-    ├── Services (11 core services)
-    ├── Models (Data structures)
-    └── Repositories (Data abstraction)
-
-💾 Data Layer (Persistence)
-    ├── Local Storage (Hive/SQLite)
-    ├── Cloud Firestore (Real-time sync)
-    └── External APIs (Gemini, ML Kit)
+flutter test
+flutter build web --no-web-resources-cdn
+flutter build apk
 ```
 
-### **Key Services Deep Dive**
+`--no-web-resources-cdn` keeps the web build free of requests to other servers.
 
-#### **AI Call Service - The Brain**
+## What needs a key
 
-```dart
-class AICallService {
-  Future<AIResponse> processCall({
-    required String userMessage,
-    required Uint8List? imageFrame,
-    required List<DetectedObject> mlKitResults
-  }) async {
-    // 1. Combine vision + text context
-    // 2. Send to Gemini with tool capabilities
-    // 3. Parse response and execute actions
-    // 4. Return spoken response + state updates
-  }
-}
-```
+Nothing, for planning, cooking, voice, the pantry and the list. They work offline and are saved on the device.
 
-#### **Vision Pipeline - The Eyes**
+- **Gemini** answers free questions and reads photos of ingredients. Build with `--dart-define=GEMINI_API_KEY=...`. The key ends up inside the app, so restrict it to your own app or use it only for yourself. `GEMINI_MODEL` picks another model.
+- **Firebase** keeps the pantry the same on several devices. Pass `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID` and `FIREBASE_PROJECT_ID` the same way, switch on email and anonymous sign in, and deploy `firestore.rules`. Set your own project id in `.firebaserc` first.
+- **ML Kit** recognises ingredients on the device on Android and iOS, without a key. It only knows common ones, so you always confirm what it found.
 
-```dart
-class VisionService {
-  Stream<VisionAnalysis> analyzeCameraStream(CameraController camera) {
-    // Every 2 seconds: Capture → ML Kit → Gemini → Insights
-  }
-}
-```
+Speech recognition uses what the phone or browser provides. Some browsers have none, and some send the audio to their maker.
 
----
+## Project structure
 
-## 🚀 **Get Cooking with Alfredo**
+- `lib/engine` has the dishes as data types, the planner, the cooking session and the voice commands
+- `lib/data` has the ten dishes and their ingredients
+- `lib/services` has storage, account, Gemini, ML Kit and voice, each behind an interface
+- `lib/state` connects the engine to the screens
+- `lib/ui` has the thali, the screens and the small set of controls
+- `shaders` has the steel, the bowls, the food and the steam
+- `test` covers the engine, the pantry logic, the Gemini client and every screen at several sizes
 
-### **Prerequisites Checklist**
+## Licence
 
-* [ ] Flutter SDK 3.7.0+ ✅
-* [ ] Android Studio / VS Code ✅
-* [ ] Firebase Project ✅
-* [ ] Gemini API Key ✅
-* [ ] Passion for cooking! ❤️
-
-### **5-Minute Setup**
-
-1. **Clone & Install**
-
-   ```bash
-   git clone https://github.com/arrrzushi/alfredo.git
-   cd alfredo && flutter pub get
-   ```
-
-2. **Firebase Setup** (One-time configuration)
-
-   ```bash
-   # Enable Anonymous Auth in Firebase Console
-   # Download google-services.json to android/app/
-   ```
-
-3. **Gemini API Key**
-
-   ```bash
-   # Add to lib/services/ai_call_service.dart
-   const String geminiApiKey = 'YOUR_API_KEY';
-   ```
-
-4. **Launch!**
-
-   ```bash
-   flutter run
-   ```
-
-### **First-Time User Journey**
-
-1. **Open App** → Auto-signin with anonymous auth
-2. **Allow Permissions** → Camera & microphone access
-3. **Start AI Call** → Tap the voice button
-4. **Show Ingredients** → Point camera at your food
-5. **Ask for Recipes** → "What can I make with this?"
-6. **Cook Hands-free** → Follow voice instructions
-
----
-
-## 🎮 **How to Talk to Alfredo**
-
-### **Basic Commands**
-
-| You Say                   | Alfredo Does                              |
-| ------------------------- | ----------------------------------------- |
-| `"What's in my pantry?"`  | 📦 Lists all items with expiry dates      |
-| `"Add 500g tomatoes"`     | 🍅 Adds to pantry with quantity tracking  |
-| `"What can I cook?"`      | 🧠 Analyzes ingredients, suggests recipes |
-| `"Start 10 minute timer"` | ⏱️ Sets cooking timer with voice alerts   |
-
-### **Advanced Interactions**
-
-```dart
-// Complex multi-step command
-User: "I have chicken, onions, and spices. 
-       Show me a healthy dinner recipe that takes under 30 minutes"
-
-Alfredo: 
-  👁️  "I see fresh chicken and onions..."
-  🧠  "Analyzing nutritional requirements..."
-  📋  "How about Chicken Stir Fry? 25 minutes, high protein"
-  🗣️  "Shall I guide you through it step-by-step?"
-```
-
-### **Pantry Management**
-
-* **Smart Expiry Tracking**: "Your milk expires in 2 days"
-* **Auto-categorization**: Fruits, Vegetables, Dairy, Spices
-* **Quantity Awareness**: "You're running low on rice"
-
----
-
-## 🔒 **Privacy & Security**
-
-### **We Protect Your Kitchen**
-
-* 🔐 **Anonymous Authentication** - No personal data required
-* 🏠 **Local Processing** - ML Kit runs on your device
-* 📍 **Your Data Stays Yours** - Firestore with user isolation
-* 👁️ **Transparent AI** - Know what data is sent to Gemini
-
-### **Security Rules**
-
-```javascript
-// Firestore Security Rules
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Users can only access their own data
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
-
----
-
-## 📊 **Under the Hood - Technical Excellence**
-
-### **Performance Metrics**
-
-| Metric              | Target | Actual    |
-| ------------------- | ------ | --------- |
-| Voice Response Time | <2s    | 1.3s avg  |
-| Vision Processing   | <3s    | 2.1s avg  |
-| App Launch Time     | <1s    | 800ms     |
-| Frame Rate          | 60fps  | 58fps avg |
-
-### **Code Quality**
-
-```yaml
-architecture_score: 9.2/10
-  - clean_architecture: ✅
-  - separation_of_concerns: ✅
-  - testability: ✅
-
-performance_score: 8.8/10  
-  - efficient_rebuilds: ✅
-  - memory_management: ✅
-  - battery_optimized: ✅
-
-maintainability: 9.0/10
-  - consistent_naming: ✅
-  - documentation: ✅
-  - modular_design: ✅
-```
-
----
-
-## 🎨 **Design Philosophy**
-
-### **Voice-First Design Principles**
-
-1. **Minimal Visual Interface** - Don't compete with voice
-2. **Progressive Disclosure** - Show only what's needed
-3. **Audio Feedback** - Confirm every action with sound
-4. **Hands-free Everything** - No touch required for core flows
-
-### **Color Psychology**
-
-| Color           | Usage           | Emotion            |
-| --------------- | --------------- | ------------------ |
-| **Warm Orange** | Primary actions | Energy, Appetite   |
-| **Fresh Green** | Success states  | Health, Growth     |
-| **Calm Blue**   | Information     | Trust, Reliability |
-
----
-
-## 🐛 **Common Issues & Solutions**
-
-### **Voice Not Working?**
-
-```dart
-// Check microphone permissions
-await Permission.microphone.request();
-
-// Test speech recognition
-speechToText.listen(
-  onResult: (result) => print(result.recognizedWords)
-);
-```
-
-### **Camera Issues?**
-
-```dart
-// Initialize camera properly
-controller = CameraController(
-  cameras[0], 
-  ResolutionPreset.medium,
-  enableAudio: false
-);
-```
-
-### **Firebase Errors?**
-
-* Verify `google-services.json` is in correct location
-* Check Firebase Console for enabled services
-* Ensure Anonymous Authentication is enabled
-
----
-
-## 🌟 **What's Next for Alfredo?**
-
-### **Coming Soon**
-
-* 🛒 **Smart Grocery Integration** - Auto-order missing ingredients
-* 👥 **Social Cooking** - Cook together remotely
-* 🌱 **Sustainability Mode** - Reduce food waste
-* 🎯 **Personalized Nutrition** - Learn your preferences
-
-### **Long-term Vision**
-
-> *"Alfredo will become the operating system for your kitchen - anticipating needs, preventing waste, and making every meal delightful."*
-
----
-
-## 🤝 **Join the Cooking Revolution**
-
-We believe cooking should be **joyful, creative, and accessible** to everyone. Alfredo is our contribution to making that vision real.
-
-**Want to contribute?**
-
-* Found a bug? [Open an issue](https://github.com/your-username/alfredo/issues)
-* Have an idea? [Start a discussion](https://github.com/your-username/alfredo/discussions)
-* Want to code? Check our [good first issues](https://github.com/your-username/alfredo/contribute)
-
----
-
-<div align="center">
-
-## **Ready to Transform Your Kitchen?**
-
-[![Get Started](https://img.shields.io/badge/GET_STARTED-Now-FD6F24?style=for-the-badge\&logo=flutter\&logoColor=white)](https://github.com/your-username/alfredo#installation)
-[![View Demo](https://img.shields.io/badge/WATCH_DEMO-Video-8E44AD?style=for-the-badge\&logo=youtube\&logoColor=white)](https://youtube.com/your-demo)
-
-**Built with ❤️, Flutter, and too much coffee**
-
-⭐ **If Alfredo makes your cooking easier, give me a star maybe?!** ⭐
-
+MIT, see `LICENSE`. The typefaces are Anek Latin and Anek Devanagari by Ek Type, under the SIL Open Font License in `assets/fonts/OFL.txt`.
