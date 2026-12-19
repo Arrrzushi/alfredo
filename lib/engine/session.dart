@@ -6,6 +6,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'dish.dart';
 import 'menu.dart';
 import 'planner.dart';
 
@@ -120,6 +121,9 @@ class CookSession {
   /// The next thing your hands have to do, after the current one.
   Slot? get next => _plan.slots.where((s) => s.step.hands && !records.containsKey(s.step.key)).firstOrNull;
 
+  /// What is in the oven now.
+  List<Slot> get inOven => _active((s) => s.oven != null);
+
   /// What is on each burner now, or null.
   List<Slot?> get onBurners {
     final out = List<Slot?>.filled(burners, null);
@@ -202,8 +206,11 @@ class CookSession {
 
   bool _ready(PlanStep s) {
     if (!s.after.every((p) => records[p]?.done ?? false)) return false;
-    if (!s.burner) return true;
-    return _active((o) => o.burner).length < burners;
+    if (s.oven case final heat?) {
+      final inside = _active((o) => o.oven != null);
+      if (inside.length >= ovenShelves || inside.any((o) => !sameHeat(o.step.oven!, heat))) return false;
+    }
+    return !s.burner || _active((o) => o.burner).length < burners;
   }
 
   int _readyAt(PlanStep s) => s.after.map((p) => records[p]!.end).fold(0, math.max);
@@ -349,7 +356,7 @@ class CookSession {
     int? off;
     for (final s in _of(dish)) {
       final r = records[s.step.key];
-      if (r == null || !s.step.burner) continue;
+      if (r == null || !(s.step.burner || s.step.oven != null && s.step.id != ovenHot && s.step.id != ovenOn)) continue;
       if (!r.done) onHeat = true;
       off = math.max(off ?? 0, r.end);
     }

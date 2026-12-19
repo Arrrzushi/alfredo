@@ -23,6 +23,7 @@ class PlanStep {
     required this.seconds,
     required this.hands,
     required this.burner,
+    this.oven,
     required this.pan,
     required this.after,
     required this.holds,
@@ -35,6 +36,9 @@ class PlanStep {
   final int seconds;
   final bool hands;
   final bool burner;
+
+  /// Oven temperature while it runs, or null.
+  final int? oven;
   final String pan;
 
   /// Keys of steps that must finish first.
@@ -48,7 +52,26 @@ class PlanStep {
   final bool servedHot;
 
   String get key => '$dish/$id';
+
+  PlanStep changed({List<String>? after, int? oven}) => PlanStep(
+    dish: dish,
+    id: id,
+    seconds: seconds,
+    hands: hands,
+    burner: burner,
+    oven: oven ?? this.oven,
+    pan: pan,
+    after: after ?? this.after,
+    holds: holds,
+    isLast: isLast,
+    servedHot: servedHot,
+  );
 }
+
+/// Trays that fit in the oven at once, and how far their heat may differ.
+const ovenShelves = 2;
+const ovenSlack = 10;
+bool sameHeat(int a, int b) => (a - b).abs() <= ovenSlack;
 
 /// A step that has already started, or finished, in the real kitchen.
 class StepRecord {
@@ -161,9 +184,27 @@ class _Block {
 }
 
 class _Span {
-  const _Span(this.start, this.end);
+  const _Span(this.start, this.end, [this.heat = 0]);
   final int start;
   final int end;
+
+  /// Oven temperature, for spans in the oven.
+  final int heat;
+}
+
+/// What is taken, and when.
+class _Busy {
+  _Busy() : hands = [], fire = [], oven = [];
+  _Busy.of(_Busy o) : hands = [...o.hands], fire = [...o.fire], oven = [...o.oven];
+  final List<_Span> hands;
+  final List<_Span> fire;
+  final List<_Span> oven;
+
+  void take(PlanStep s, int from, int to) {
+    if (s.hands) hands.add(_Span(from, to));
+    if (s.burner) fire.add(_Span(from, to));
+    if (s.oven != null) oven.add(_Span(from, to, s.oven!));
+  }
 }
 
 class Planner {
@@ -193,17 +234,14 @@ class Planner {
     ];
     final blocks = _blocks(pending, byKey, records, now);
 
-    final handsBusy = <_Span>[];
-    final burnersBusy = <_Span>[];
+    final busy = _Busy();
     var fixedEnd = now;
     for (final e in records.entries) {
       final step = byKey[e.key];
       if (step == null || e.value.done) continue;
       final end = math.max(e.value.end, now);
       fixedEnd = math.max(fixedEnd, end);
-      final span = _Span(math.min(e.value.start, now), end);
-      if (step.hands) handsBusy.add(span);
-      if (step.burner) burnersBusy.add(span);
+      busy.take(step, math.min(e.value.start, now), end);
     }
 
     final random = math.Random(seed);
@@ -229,17 +267,16 @@ class Planner {
     void consider(Map<_Block, double> priority, {bool shuffle = false, int slack = 0}) {
       var p = priority;
       for (var cycle = 0; cycle < 2; cycle++) {
-        _forward(blocks, p, burners, handsBusy, burnersBusy);
+        _forward(blocks, p, burners, busy);
         final serve = lastEnd() + slack;
         _backward(
           blocks,
           serve,
           burners,
-          handsBusy,
-          burnersBusy,
+          busy,
           jitter: shuffle ? random : null,
         );
-        if (shuffle) _backward(blocks, serve, burners, handsBusy, burnersBusy);
+        if (shuffle) _backward(blocks, serve, burners, busy);
         keepIfBetter(serve, p, 1);
         // Feed the squeezed plan back in: what starts first gets placed first.
         p = {for (final b in blocks) b: -b.start.toDouble()};
@@ -257,20 +294,19 @@ class Planner {
           blocks,
           {for (final e in old.entries) e.key: -e.value},
           burners,
-          handsBusy,
-          burnersBusy,
+          busy,
           notBefore: old,
           inOrder: true,
         );
         final pushed = {for (final b in blocks) b: -b.start.toDouble()};
         // Changing a cook's plan has a price, so a new one must be clearly better.
         keepIfBetter(lastEnd(), pushed, .9);
-        _backward(blocks, lastEnd(), burners, handsBusy, burnersBusy);
+        _backward(blocks, lastEnd(), burners, busy);
         keepIfBetter(lastEnd(), pushed, .93);
         // The same order again, closing up the gaps to win back lost time.
-        _forward(blocks, {for (final e in old.entries) e.key: -e.value}, burners, handsBusy, burnersBusy, inOrder: true);
+        _forward(blocks, {for (final e in old.entries) e.key: -e.value}, burners, busy, inOrder: true);
         final early = lastEnd();
-        _backward(blocks, early, burners, handsBusy, burnersBusy);
+        _backward(blocks, early, burners, busy);
         keepIfBetter(early, {for (final b in blocks) b: -b.start.toDouble()}, .9);
       }
       consider({for (final b in blocks) b: b.tail.toDouble()});
@@ -292,8 +328,7 @@ class Planner {
       _prepEarly(
         blocks,
         burners,
-        handsBusy,
-        burnersBusy,
+        busy,
         cooking: records.isNotEmpty,
       );
     }
@@ -316,7 +351,7 @@ class Planner {
         // what carries on by itself is tied to the step before it. Otherwise
         // blocks that fit like a jigsaw would fall apart over a few seconds.
         if (records.isNotEmpty && s.hands) continue;
-        if (byKey[p]!.holds == 0 && !records.containsKey(p)) {
+        if (byKey[p]!.dish == s.dish && byKey[p]!.holds == 0 && !records.containsKey(p)) {
           assert(!next.containsKey(p), '$p is followed at once by two steps.');
           next[p] = s;
           glued.add(s.key);
@@ -348,7 +383,7 @@ class Planner {
             final end = record.done ? record.end : math.max(record.end, now);
             b.ready = math.max(b.ready, end - b.offsets[i]);
             final holds = byKey[p]!.holds;
-            if (holds != null) {
+            if (holds != null && byKey[p]!.dish == b.steps[i].dish) {
               final cap = end + holds - b.offsets[i];
               b.cap = b.cap == null ? cap : math.min(b.cap!, cap);
             }
@@ -390,13 +425,11 @@ class Planner {
     List<_Block> blocks,
     Map<_Block, double> priority,
     int burners,
-    List<_Span> handsBusy,
-    List<_Span> burnersBusy, {
+    _Busy fixed, {
     Map<_Block, double>? notBefore,
     bool inOrder = false,
   }) {
-    final hands = [...handsBusy];
-    final fire = [...burnersBusy];
+    final busy = _Busy.of(fixed);
     for (final b in blocks) {
       b.placed = false;
     }
@@ -411,9 +444,9 @@ class Planner {
       }
       final b = pick!;
       final from = math.max(_readyTime(b), notBefore?[b]?.toInt() ?? 0);
-      b.start = _fitForward(b, from, burners, hands, fire);
+      b.start = _fitForward(b, from, burners, busy);
       b.placed = true;
-      _reserve(b, hands, fire);
+      _reserve(b, busy);
     }
   }
 
@@ -421,8 +454,7 @@ class Planner {
     List<_Block> blocks,
     int serve,
     int burners,
-    List<_Span> handsBusy,
-    List<_Span> burnersBusy, {
+    _Busy fixed, {
     math.Random? jitter,
   }) {
     // Latest first. Who goes first gets the good place next to serving time,
@@ -452,13 +484,12 @@ class Planner {
       }
       if (b.cap != null) latest = math.min(latest, b.cap!);
       if (latest <= b.start) continue;
-      final hands = [...handsBusy];
-      final fire = [...burnersBusy];
+      final busy = _Busy.of(fixed);
       for (final o in blocks) {
-        if (o != b) _reserve(o, hands, fire);
+        if (o != b) _reserve(o, busy);
       }
       // Its current place always fits, so this never moves it earlier.
-      b.start = math.max(b.start, _fitBack(b, latest, burners, hands, fire));
+      b.start = math.max(b.start, _fitBack(b, latest, burners, busy));
     }
   }
 
@@ -467,32 +498,28 @@ class Planner {
   void _prepEarly(
     List<_Block> blocks,
     int burners,
-    List<_Span> handsBusy,
-    List<_Span> burnersBusy, {
+    _Busy fixed, {
     required bool cooking,
   }) {
     final order = [...blocks]..sort((a, b) => a.start.compareTo(b.start));
     final first = order.first.start;
     for (final b in order) {
       final last = b.steps.last;
-      if (last.holds != null || b.steps.any((s) => s.burner)) continue;
-      final hands = [...handsBusy];
-      final fire = [...burnersBusy];
+      if (last.holds != null || b.steps.any((s) => s.burner || s.oven != null)) continue;
+      final busy = _Busy.of(fixed);
       for (final o in blocks) {
-        if (o != b) _reserve(o, hands, fire);
+        if (o != b) _reserve(o, busy);
       }
       var from = _readyTime(b);
       // Before cooking starts, never make the whole meal longer.
       if (!cooking) from = math.max(from, first);
-      b.start = math.min(b.start, _fitForward(b, from, burners, hands, fire));
+      b.start = math.min(b.start, _fitForward(b, from, burners, busy));
     }
   }
 
-  void _reserve(_Block b, List<_Span> hands, List<_Span> fire) {
+  void _reserve(_Block b, _Busy busy) {
     for (var i = 0; i < b.steps.length; i++) {
-      final span = _Span(b.start + b.offsets[i], b.endOf(i));
-      if (b.steps[i].hands) hands.add(span);
-      if (b.steps[i].burner) fire.add(span);
+      busy.take(b.steps[i], b.start + b.offsets[i], b.endOf(i));
     }
   }
 
@@ -500,8 +527,7 @@ class Planner {
     _Block b,
     int from,
     int burners,
-    List<_Span> hands,
-    List<_Span> fire,
+    _Busy busy,
   ) {
     var t = from;
     var moved = true;
@@ -512,7 +538,7 @@ class Planner {
         final s = t + b.offsets[i];
         final e = s + step.seconds;
         if (step.hands) {
-          for (final r in hands) {
+          for (final r in busy.hands) {
             if (r.start < e && r.end > s) {
               t = r.end - b.offsets[i];
               moved = true;
@@ -522,9 +548,17 @@ class Planner {
           if (moved) break;
         }
         if (step.burner) {
-          final crowd = _crowd(s, e, burners, fire);
+          final crowd = _crowd(s, e, burners, busy.fire);
           if (crowd != null) {
             t = crowd.map((r) => r.end).reduce(math.min) - b.offsets[i];
+            moved = true;
+            break;
+          }
+        }
+        if (step.oven != null) {
+          final block = _ovenTaken(s, e, step.oven!, busy.oven);
+          if (block != null) {
+            t = block.map((r) => r.end).reduce(math.min) - b.offsets[i];
             moved = true;
             break;
           }
@@ -538,8 +572,7 @@ class Planner {
     _Block b,
     int from,
     int burners,
-    List<_Span> hands,
-    List<_Span> fire,
+    _Busy busy,
   ) {
     var t = from;
     var moved = true;
@@ -550,7 +583,7 @@ class Planner {
         final s = t + b.offsets[i];
         final e = s + step.seconds;
         if (step.hands) {
-          for (final r in hands) {
+          for (final r in busy.hands) {
             if (r.start < e && r.end > s) {
               t = r.start - b.offsets[i] - step.seconds;
               moved = true;
@@ -560,7 +593,7 @@ class Planner {
           if (moved) break;
         }
         if (step.burner) {
-          final crowd = _crowd(s, e, burners, fire);
+          final crowd = _crowd(s, e, burners, busy.fire);
           if (crowd != null) {
             t =
                 crowd.map((r) => r.start).reduce(math.max) -
@@ -570,9 +603,26 @@ class Planner {
             break;
           }
         }
+        if (step.oven != null) {
+          final block = _ovenTaken(s, e, step.oven!, busy.oven);
+          if (block != null) {
+            t = block.map((r) => r.start).reduce(math.max) - b.offsets[i] - step.seconds;
+            moved = true;
+            break;
+          }
+        }
       }
     }
     return t;
+  }
+
+  /// What keeps a tray out of the oven in [s, e): one at another heat, or two
+  /// at the same one.
+  List<_Span>? _ovenTaken(int s, int e, int heat, List<_Span> oven) {
+    for (final r in oven) {
+      if (r.start < e && r.end > s && !sameHeat(r.heat, heat)) return [r];
+    }
+    return _crowd(s, e, ovenShelves, oven);
   }
 
   /// The pans that fill every burner at some moment in [s, e), or null.
@@ -616,7 +666,8 @@ class Planner {
       for (final p in b.preds) {
         for (var i = 0; i < p.steps.length; i++) {
           final holds = p.steps[i].holds;
-          if (holds == null) continue;
+          // Only food waits. One dish waiting for another to leave the oven does not.
+          if (holds == null || p.steps[i].dish != b.steps.first.dish) continue;
           for (var j = 0; j < b.steps.length; j++) {
             if (!b.steps[j].after.contains(p.steps[i].key)) continue;
             final waits = b.start + b.offsets[j] - p.endOf(i);
@@ -668,7 +719,7 @@ class Planner {
         continue;
       }
       for (final n in placed) {
-        if (!n.step.after.contains(s.step.key)) continue;
+        if (n.step.dish != s.step.dish || !n.step.after.contains(s.step.key)) continue;
         // What already happened cannot be planned better.
         if (records[n.step.key] != null) continue;
         final gap = at[n.step.key]!.start - s.end;

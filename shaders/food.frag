@@ -6,13 +6,14 @@ precision highp float;
 // Painted once into an image, solids are drawn over it on the canvas.
 
 uniform float uRadius;
-uniform float uKind;    // 0 gravy, 1 curd, 2 halwa, 3 roti
+uniform float uKind;    // 0 gravy, 1 curd, 2 halwa, 3 roti, 4 baked, 5 melted cheese, 6 broth, 7 seared meat
 uniform float uSeed;
 uniform vec3 uLow;
 uniform vec3 uHigh;
 uniform vec3 uOil;
 uniform float uOilAmount;
 uniform float uGloss;
+uniform float uEdge;    // 0 fills a bowl, 1 lies on a plate with an edge of its own, 2 fills a square
 
 out vec4 fragColor;
 
@@ -65,7 +66,12 @@ float heightAt(vec2 p) {
   if (uKind < 0.5) return 0.80 * fbm(a * 2.6) + 0.16 * fbm(b * 9.0);
   if (uKind < 1.5) return 0.9 * fbm(a * 1.7 + 0.9 * fbm(b * 1.5)) + 0.05 * noise2(b * 11.0);
   if (uKind < 2.5) return 0.75 * fbm(a * 3.4) + 0.30 * fbm(b * 12.0) + 0.16 * noise2(a * 31.0) + 0.10 * noise2(b * 53.0);
-  return 0.55 * fbm(q * 4.0) + 0.20 * fbm(q * 18.0);
+  if (uKind < 3.5) return 0.55 * fbm(q * 4.0) + 0.20 * fbm(q * 18.0);
+  if (uKind < 4.5) return 0.50 * fbm(a * 2.2) + 0.12 * fbm(b * 16.0) + 0.05 * noise2(a * 47.0);
+  if (uKind < 5.5) return 0.95 * fbm(a * 2.8 + 0.7 * fbm(b * 2.0)) + 0.06 * fbm(b * 14.0);
+  if (uKind < 6.5) return 0.55 * fbm(a * 1.6) + 0.05 * fbm(b * 5.0);
+  vec2 f = mat2(0.92, 0.38, -0.38, 0.92) * q;
+  return 0.60 * fbm(f * vec2(3.0, 9.0)) + 0.26 * fbm(b * 15.0) + 0.10 * noise2(a * 44.0);
 }
 
 void main() {
@@ -74,7 +80,9 @@ void main() {
   float px = 1.0 / uRadius;
 
   float edge = 1.0;
-  if (uKind > 2.5) {
+  bool own = (uKind > 2.5 && uKind < 3.5) || uEdge > 0.5;
+  if (uEdge > 1.5) { r = max(abs(p.x), abs(p.y)); own = false; }
+  if (own) {
     float a = atan(p.y, p.x);
     edge = 0.965 + 0.020 * sin(a * 2.0 + uSeed * 4.0) + 0.014 * sin(a * 3.0 - uSeed * 7.0)
          + 0.007 * sin(a * 7.0 + uSeed * 2.0);
@@ -85,11 +93,16 @@ void main() {
   float h = heightAt(p);
   float hx = heightAt(p + vec2(e, 0.0)) - h;
   float hy = heightAt(p + vec2(0.0, e)) - h;
-  float bump = uKind < 0.5 ? 0.115 : uKind < 1.5 ? 0.15 : uKind < 2.5 ? 0.13 : 0.10;
+  float bump = uKind < 0.5 ? 0.115 : uKind < 1.5 ? 0.15 : uKind < 2.5 ? 0.13 : uKind < 3.5 ? 0.10 : uKind < 4.5 ? 0.055 : uKind < 5.5 ? 0.13 : uKind < 6.5 ? 0.05 : 0.16;
   vec3 n = normalize(vec3(-vec2(hx, hy) / e * bump, 1.0));
   // A liquid climbs a little where it meets the bowl.
-  if (uKind < 1.5) n = normalize(n - vec3(p / max(r, 0.001) * 0.9 * smoothstep(0.93, 1.0, r), 0.0));
-  if (uKind > 2.5) n = normalize(n + vec3(p / max(r, 0.001) * 1.1 * smoothstep(0.86, 0.99, r / edge), 0.0));
+  vec2 away = p / max(length(p), 0.001);
+  bool runny = uKind < 1.5 || (uKind > 4.5 && uKind < 6.5);
+  if (!own && runny) n = normalize(n - vec3(away * 0.9 * smoothstep(0.93, 1.0, r), 0.0));
+  // On a plate the edge rounds off instead.
+  if (own) n = normalize(n + vec3(away * (runny ? 1.5 : 1.1) * smoothstep(runny ? 0.90 : 0.86, 0.99, r / edge), 0.0));
+  // Buns and cakes are domes.
+  if (uKind > 3.5 && uKind < 4.5) n = normalize(n + vec3(p * (0.35 + 0.75 * smoothstep(0.55, 1.0, r / edge)), 0.0));
 
   vec3 l = normalize(vec3(-0.55, -0.78, 0.95));
   float lit = clamp(dot(n, l), 0.0, 1.0) / 0.66;
@@ -106,6 +119,30 @@ void main() {
     vec2 d2 = drops(p * 12.0 + uSeed + 20.0, uOilAmount * 0.6);
     col = mix(col, uOil * 1.05, 0.55 * max(d.x, d2.x));
     col = mix(col, uOil * 1.45 + 0.08, 0.40 * max(d.y, d2.y * 0.8));
+  } else if (uKind > 6.5) {
+    // Browned fibres, dark where the pan touched.
+    float char_ = fbm(p * 3.2 + uSeed * 7.0);
+    col = mix(col, uOil, uOilAmount * smoothstep(0.46, 0.70, char_));
+    col = mix(col, uHigh * 1.15, 0.30 * smoothstep(0.66, 0.86, noise2(p * vec2(12.0, 30.0) + uSeed)));
+  } else if (uKind > 5.5) {
+    // Clear stock: darker where it is deep, with round eyes of fat.
+    col = mix(uHigh, uLow, 0.35 + 0.55 * fbm(p * 1.3 + uSeed * 2.0));
+    vec2 d = drops(p * 5.0 + uSeed, uOilAmount * 0.8);
+    vec2 d2 = drops(p * 10.0 + uSeed + 20.0, uOilAmount * 0.7);
+    col = mix(col, uOil, 0.42 * max(d.x, d2.x));
+    col = mix(col, uOil * 1.35 + 0.12, 0.60 * max(d.y, d2.y * 0.8));
+  } else if (uKind > 4.5) {
+    // Cheese that bubbled: pale pools, gold, brown blisters.
+    float blister = noise2(p * 5.2 + uSeed * 13.0) * 0.68 + noise2(p * 11.0 + uSeed * 3.0) * 0.36;
+    col = mix(col, uHigh * 1.08 + 0.02, 0.40 * smoothstep(0.50, 0.75, fbm(p * 4.0 + 30.0)));
+    col = mix(col, uOil, uOilAmount * 0.75 * smoothstep(0.60, 0.74, blister));
+    col = mix(col, uOil * 0.45, uOilAmount * 0.80 * smoothstep(0.75, 0.88, blister));
+  } else if (uKind > 3.5) {
+    // Baked: gold on top, paler towards the rim where the heat came last.
+    float tan_ = 1.0 - smoothstep(0.35, 1.02, r / edge + 0.25 * (fbm(p * 2.4 + uSeed) - 0.5));
+    col = mix(uLow, uHigh, 0.55 * h + 0.25);
+    col = mix(col, uOil, uOilAmount * (0.35 + 0.65 * tan_));
+    col = mix(col, uOil * 0.62, uOilAmount * 0.45 * smoothstep(0.62, 0.85, noise2(p * 7.0 + uSeed * 5.0)));
   } else if (uKind > 2.5) {
     // Flour, soft brown patches and the dark blisters from the open flame.
     float warm = fbm(p * 2.7 + uSeed * 9.0);
@@ -127,10 +164,10 @@ void main() {
   sheen *= 0.35 + 1.1 * smoothstep(0.35, 0.65, fbm(p * 5.0 + uSeed * 2.0));
   col += uGloss * sheen * vec3(1.0, 0.99, 0.95);
 
-  if (uKind < 2.5) {
+  if (uEdge < 0.5 && uKind < 6.5 && (uKind < 2.5 || uKind > 4.5)) {
     float lip = smoothstep(0.80, 1.0, r);
-    float away = dot(p, vec2(-0.55, -0.78));
-    col *= 1.0 - 0.42 * lip * smoothstep(-0.5, 0.9, away) - 0.10 * lip;
+    float near = dot(p, vec2(-0.55, -0.78));
+    col *= 1.0 - 0.42 * lip * smoothstep(-0.5, 0.9, near) - 0.10 * lip;
   }
 
   float cover = 1.0 - smoothstep(edge - px, edge + px, r);
