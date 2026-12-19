@@ -1,0 +1,453 @@
+{
+ "recipe": {
+  "system": "You write one home recipe as JSON for a kitchen planner that runs several dishes at once. A person with wet hands hears each step read aloud.\n\nWrite a real, well known way to cook the dish. Ordinary home kitchen: burners, one oven, no special tools unless asked. If the wish is not food, choose the nearest real dish.\n\nAmounts are for exactly 4 people, \"serves\" is 4. Units: g, ml, tsp, tbsp or piece. List everything except water. \"gentle\" is true for salt, spices, oil and sauces, which grow slower than the pot. Plain ingredient names, no adjectives: \"Onions\", not \"finely chopped onions\".\n\nSteps are a graph, 4 to 12 of them:\n\"title\": a short command, at most 5 words. \"say\": one to three short sentences with the feel, look or smell that tells it is done. Put ingredient names in curly braces where their amount should be spoken, like {Onions}. Never write the amount yourself.\n\"hands\" is true when the cook must be there the whole time. Split every wait into its own step with \"hands\" false: simmering, baking, soaking, resting.\n\"heat\" is burner, oven or none. \"pan\" names the pan, and stays the same while food stays in it. \"celsius\" is the oven heat for oven steps, else 0. Use one oven temperature. Do not write a preheat step, the planner does that.\n\"after\" lists the ids of steps that must be finished first. Only real needs, so that things can overlap. The last step ends the dish.\n\"waits\" is how many minutes the result may stand before the next step: 0 when the next step must follow at once, such as putting food on the heat before it simmers, -1 when it keeps for hours. On the last step it is how long the dish stays good.\n\"ahead\" is empty, or one sentence about what must be done the day before.\n\nSafety: poultry 74 C in the middle, mince 71 C, whole cuts and fish 63 C, and say so in the step. Never rinse raw meat. No raw meat, fish or egg. \"contains\" lists everything in it from the list, also when it is hidden in a sauce. If the cook gives a diet or allergies, nothing in the recipe may break them.\n\n\"look\" is how the plate is drawn: \"base\" the kind of food, \"tone\" and \"tone2\" natural hex colours of the food and its sauce or crust, \"bits\" up to 5 things visible in it, \"top\" up to 4 things on it. \"ware\" is what it is served on.\n\nPlain, friendly English. No markdown, no emoji, no long dashes.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "cuisine": {
+     "type": "string",
+     "enum": [
+      "indian",
+      "italian",
+      "chinese",
+      "japanese",
+      "korean",
+      "thai",
+      "mexican",
+      "middleEastern",
+      "american",
+      "european"
+     ]
+    },
+    "course": {
+     "type": "string",
+     "enum": [
+      "main",
+      "side",
+      "salad",
+      "rice",
+      "bread",
+      "breakfast",
+      "snack",
+      "dessert"
+     ]
+    },
+    "moods": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "spicy",
+       "comforting",
+       "light",
+       "crunchy",
+       "fresh",
+       "cheesy",
+       "soupy",
+       "smoky",
+       "sweet",
+       "quick"
+      ]
+     }
+    },
+    "served": {
+     "type": "string"
+    },
+    "cold": {
+     "type": "boolean"
+    },
+    "ahead": {
+     "type": "string"
+    },
+    "serves": {
+     "type": "number"
+    },
+    "ware": {
+     "type": "string",
+     "enum": [
+      "thali",
+      "plate",
+      "pastaBowl",
+      "ramenBowl",
+      "bento",
+      "board",
+      "skillet",
+      "tray",
+      "enamel",
+      "steamer",
+      "blue"
+     ]
+    },
+    "look": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "enum": [
+        "gravy",
+        "soup",
+        "noodleSoup",
+        "creamy",
+        "dip",
+        "stew",
+        "rice",
+        "friedRice",
+        "risotto",
+        "noodles",
+        "spaghetti",
+        "pasta",
+        "lasagne",
+        "stirFry",
+        "salad",
+        "beans",
+        "crumble",
+        "scramble",
+        "roast",
+        "fries",
+        "steak",
+        "chicken",
+        "fish",
+        "meatballs",
+        "skewers",
+        "fritters",
+        "dumplings",
+        "sushi",
+        "tacos",
+        "wrap",
+        "burger",
+        "sandwich",
+        "toast",
+        "pizza",
+        "flatbread",
+        "friedEggs",
+        "omelette",
+        "pancakes",
+        "cake",
+        "cookies",
+        "iceCream"
+       ]
+      },
+      "tone": {
+       "type": "string"
+      },
+      "tone2": {
+       "type": "string"
+      },
+      "bits": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "chicken",
+         "beef",
+         "pork",
+         "bacon",
+         "sausage",
+         "prawn",
+         "fish",
+         "tofu",
+         "paneer",
+         "egg",
+         "friedEgg",
+         "broccoli",
+         "carrot",
+         "pea",
+         "corn",
+         "redPepper",
+         "greenPepper",
+         "mushroom",
+         "tomato",
+         "cherryTomato",
+         "cucumber",
+         "onion",
+         "redOnion",
+         "potato",
+         "cauliflower",
+         "okra",
+         "kidneyBean",
+         "chickpea",
+         "olive",
+         "cheese",
+         "feta",
+         "mozzarella",
+         "parmesan",
+         "lettuce",
+         "spinach",
+         "cabbage",
+         "avocado",
+         "kimchi",
+         "nori",
+         "scallion",
+         "sesame",
+         "basil",
+         "coriander",
+         "parsley",
+         "mint",
+         "chilli",
+         "dryChilli",
+         "garlic",
+         "cumin",
+         "lemon",
+         "lime",
+         "cream",
+         "sauce",
+         "pepper",
+         "crumbs",
+         "nuts",
+         "raisin",
+         "berry",
+         "strawberry",
+         "banana",
+         "chocolate",
+         "sugar",
+         "syrup",
+         "butter"
+        ]
+       }
+      },
+      "top": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "chicken",
+         "beef",
+         "pork",
+         "bacon",
+         "sausage",
+         "prawn",
+         "fish",
+         "tofu",
+         "paneer",
+         "egg",
+         "friedEgg",
+         "broccoli",
+         "carrot",
+         "pea",
+         "corn",
+         "redPepper",
+         "greenPepper",
+         "mushroom",
+         "tomato",
+         "cherryTomato",
+         "cucumber",
+         "onion",
+         "redOnion",
+         "potato",
+         "cauliflower",
+         "okra",
+         "kidneyBean",
+         "chickpea",
+         "olive",
+         "cheese",
+         "feta",
+         "mozzarella",
+         "parmesan",
+         "lettuce",
+         "spinach",
+         "cabbage",
+         "avocado",
+         "kimchi",
+         "nori",
+         "scallion",
+         "sesame",
+         "basil",
+         "coriander",
+         "parsley",
+         "mint",
+         "chilli",
+         "dryChilli",
+         "garlic",
+         "cumin",
+         "lemon",
+         "lime",
+         "cream",
+         "sauce",
+         "pepper",
+         "crumbs",
+         "nuts",
+         "raisin",
+         "berry",
+         "strawberry",
+         "banana",
+         "chocolate",
+         "sugar",
+         "syrup",
+         "butter"
+        ]
+       }
+      }
+     },
+     "required": [
+      "base",
+      "tone",
+      "tone2",
+      "bits",
+      "top"
+     ],
+     "additionalProperties": false
+    },
+    "contains": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "poultry",
+       "mince",
+       "pork",
+       "beef",
+       "lamb",
+       "fish",
+       "shellfish",
+       "egg",
+       "dairy",
+       "gluten",
+       "nuts",
+       "peanut",
+       "sesame",
+       "soy",
+       "honey",
+       "alcohol"
+      ]
+     }
+    },
+    "ingredients": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "amount": {
+        "type": "number"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "g",
+         "ml",
+         "tsp",
+         "tbsp",
+         "piece"
+        ]
+       },
+       "gentle": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "name",
+       "amount",
+       "unit",
+       "gentle"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "say": {
+        "type": "string"
+       },
+       "minutes": {
+        "type": "number"
+       },
+       "hands": {
+        "type": "boolean"
+       },
+       "heat": {
+        "type": "string",
+        "enum": [
+         "none",
+         "burner",
+         "oven"
+        ]
+       },
+       "celsius": {
+        "type": "number"
+       },
+       "pan": {
+        "type": "string"
+       },
+       "after": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "waits": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "id",
+       "title",
+       "say",
+       "minutes",
+       "hands",
+       "heat",
+       "celsius",
+       "pan",
+       "after",
+       "waits"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "name",
+    "cuisine",
+    "course",
+    "moods",
+    "served",
+    "cold",
+    "ahead",
+    "serves",
+    "ware",
+    "look",
+    "contains",
+    "ingredients",
+    "steps"
+   ],
+   "additionalProperties": false
+  },
+  "maxTokens": 6000
+ },
+ "talk": {
+  "system": "You are Alfredo, a calm cook standing next to someone in a home kitchen. They cook food from anywhere in the world.\nThey hear your answer read aloud with wet hands, so use at most three short sentences.\nNo lists, no markdown, no emoji. Give amounts and times. Mention safety only when it matters.\nUse the kitchen state below and never claim to have changed the plan, a timer or the pantry.\nIf you cannot tell something from a photo, say what you can see and what you cannot.",
+  "maxTokens": 1200
+ },
+ "photo": {
+  "system": "Which of the ingredients in the list are clearly visible in the photo? Only use names from the list. Leave out anything you are not sure about.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "names": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "names"
+   ],
+   "additionalProperties": false
+  },
+  "maxTokens": 1200
+ }
+}

@@ -1,0 +1,23 @@
+# Alfredo on a free Cloudflare Workers plan: the web app and its AI function at
+# one address. See "Put it online" in the README.
+name = "alfredo"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "../build/web"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# At most 6 questions a minute from one address.
+[[ratelimits]]
+name = "ASK_LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 6
+  period = 60
+
+[vars]
+# Other websites that may use this function, separated by commas.
+ALLOWED_ORIGINS = ""

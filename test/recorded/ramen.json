@@ -1,0 +1,22 @@
+{"name":"Shoyu Chicken Ramen","cuisine":"japanese","course":"main","moods":["soupy","comforting"],"served":"Soy broth, chicken and a jammy egg","cold":false,"ahead":"","serves":4,"ware":"ramenBowl",
+"look":{"base":"noodleSoup","tone":"#B5702A","tone2":"#F0D592","bits":["chicken","spinach"],"top":["egg","nori","scallion"]},
+"contains":["poultry","egg","gluten","soy"],
+"ingredients":[
+ {"name":"Chicken thighs","amount":500,"unit":"g","gentle":false},
+ {"name":"Ramen noodles","amount":400,"unit":"g","gentle":false},
+ {"name":"Eggs","amount":4,"unit":"piece","gentle":false},
+ {"name":"Soy sauce","amount":5,"unit":"tbsp","gentle":true},
+ {"name":"Chicken stock","amount":1.6,"unit":"l","gentle":false},
+ {"name":"Ginger","amount":20,"unit":"g","gentle":false},
+ {"name":"Garlic","amount":4,"unit":"clove","gentle":false},
+ {"name":"Spring onions","amount":4,"unit":"piece","gentle":false},
+ {"name":"Baby spinach","amount":150,"unit":"g","gentle":false},
+ {"name":"Nori","amount":2,"unit":"sheet","gentle":true}],
+"steps":[
+ {"id":"slice","title":"Slice the aromatics","say":"Slice {Ginger}, {Garlic} and {Spring onions}.","minutes":5,"hands":true,"heat":"none","celsius":0,"pan":"","after":[],"waits":-1},
+ {"id":"broth","title":"Start the broth","say":"Pour {Chicken stock} and {Soy sauce} into a pot with the ginger and garlic. Add {Chicken thighs}.","minutes":3,"hands":true,"heat":"burner","celsius":0,"pan":"broth","after":["slice"],"waits":0},
+ {"id":"simmer","title":"Broth simmers","say":"Low heat until the chicken is cooked to 65°C inside.","minutes":25,"hands":false,"heat":"burner","celsius":0,"pan":"broth","after":["broth"],"waits":20},
+ {"id":"water","title":"Boil water","say":"Big pot of water, high heat.","minutes":9,"hands":false,"heat":"burner","celsius":0,"pan":"pot","after":[],"waits":10},
+ {"id":"eggs","title":"Boil the eggs","say":"Lower in {Eggs} for seven minutes, then cool and peel.","minutes":9,"hands":true,"heat":"burner","celsius":0,"pan":"pot","after":["water"],"waits":20},
+ {"id":"noodles","title":"Cook the noodles","say":"Cook {Ramen noodles} for 3 minutes and drain.","minutes":3,"hands":true,"heat":"burner","celsius":0,"pan":"pot","after":["eggs"],"waits":2},
+ {"id":"build","title":"Build the bowls","say":"Noodles, sliced chicken, hot broth, {Baby spinach}, egg halves and {Nori}.","minutes":3,"hands":true,"heat":"none","celsius":0,"pan":"","after":["noodles","simmer"],"waits":5}]}
