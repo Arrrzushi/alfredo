@@ -3,18 +3,24 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
-import 'thali_art.dart';
+import 'art.dart';
+
+/// Food fills a round bowl, or lies on a plate with an edge of its own.
+enum Lie { bowl, plate }
 
 /// Paints one dish into a unit circle scaled to [r] pixels.
 ///
 /// The soft base comes from the food shader. Beans, florets, paneer, rice and
 /// the garnish are drawn here, each with the same light from the upper left.
 class FoodPainter {
-  FoodPainter(this.canvas, this.r, this.art, int seed) : _rnd = math.Random(seed);
+  FoodPainter(this.canvas, this.r, this.art, int seed, {this.lie = Lie.bowl}) : _rnd = math.Random(seed);
+
+  /// What holds the food in.
+  final Lie lie;
 
   final Canvas canvas;
   final double r;
-  final ThaliArt art;
+  final TableArt art;
   final math.Random _rnd;
 
   static const light = Offset(-.58, -.81);
@@ -51,11 +57,22 @@ class FoodPainter {
     double gloss = 1,
     double size = 1,
     Offset at = Offset.zero,
+    bool? own,
   }) {
     canvas.save();
     canvas.translate(at.dx * r, at.dy * r);
     final radius = r * size;
-    final shader = art.foodShader(kind, seed, radius, low, high, oil, oilAmount, gloss);
+    final edge = own ?? lie == Lie.plate ? 1 : 0;
+    if (edge == 1) {
+      canvas.drawCircle(
+        -light * radius * .035,
+        radius * .95,
+        Paint()
+          ..color = const Color(0xFF1C0B04).withValues(alpha: .42)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * .035),
+      );
+    }
+    final shader = art.foodShader(kind, seed, radius, low, high, oil, oilAmount, gloss, edge: edge);
     final paint = Paint();
     if (shader != null) {
       paint.shader = shader;
@@ -611,15 +628,17 @@ class FoodPainter {
 
   // ---- Rice --------------------------------------------------------------
 
-  void rice({int grains = 1500}) {
-    canvas.drawCircle(
-      Offset(r * .03, r * .05),
-      r * .93,
-      Paint()
-        ..color = const Color(0x66101418)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .05),
-    );
-    final edge = [for (var i = 0; i < 18; i++) rnd(.86, .97)];
+  void rice({int grains = 1500, Color dark = const Color(0xFF98876A), Color pale = const Color(0xFFFFFCF0), double size = 1, bool bed = true, double plump = 1}) {
+    if (bed) {
+      canvas.drawCircle(
+        Offset(r * .03, r * .05),
+        r * .93 * size,
+        Paint()
+          ..color = const Color(0x66101418)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .05),
+      );
+    }
+    final edge = [for (var i = 0; i < 18; i++) rnd(.86, .97) * size];
     double edgeAt(double a) {
       final f = (a / (math.pi * 2) % 1) * 18;
       final i = f.floor();
@@ -633,7 +652,7 @@ class FoodPainter {
           return Offset(math.cos(a), math.sin(a)) * edgeAt(a) * .94 * r;
         }(),
     ]);
-    canvas.drawPath(under, Paint()..color = const Color(0xFFA79F89));
+    if (bed) canvas.drawPath(under, Paint()..color = Color.lerp(dark, pale, .16)!);
 
     final all = <(double, Offset)>[];
     for (var i = 0; i < grains; i++) {
@@ -643,13 +662,13 @@ class FoodPainter {
     }
     // Outer grains first, the top of the mound last.
     all.sort((a, b) => b.$1.compareTo(a.$1));
-    final w = r * .052;
+    final w = r * .052 * plump;
     for (final (d, p) in all) {
       // The mound is a dome, so grains on the window side are brighter.
       final towards = p.dx * light.dx + p.dy * light.dy;
       final lit = (.80 + towards * (.25 + .40 * d) - .12 * d * d + rnd(-.08, .08)).clamp(0.0, 1.0);
       final turn = rnd(0, math.pi);
-      final len = r * rnd(.070, .105);
+      final len = r * rnd(.070, .105) * (plump > 1 ? .72 : 1);
       final dir = Offset(math.cos(turn), math.sin(turn)) * len;
       final bend = Offset(-dir.dy, dir.dx) * rnd(-.16, .16);
       final c = p * r;
@@ -665,7 +684,7 @@ class FoodPainter {
         path.shift(Offset(w * .22, w * .34)),
         stroke(const Color(0xFF4F4330).withValues(alpha: .38), w * 1.06),
       );
-      final body = Color.lerp(const Color(0xFF98876A), const Color(0xFFFFFCF0), lit)!;
+      final body = Color.lerp(dark, pale, lit)!;
       canvas.drawPath(path, stroke(body, w));
       canvas.drawPath(
         path.shift(Offset(-w * .13, -w * .18)),

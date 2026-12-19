@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -7,7 +8,8 @@ import 'package:flutter/widgets.dart';
 import '../../data/dishes.dart';
 import '../../engine/dish.dart';
 import '../widgets/controls.dart';
-import 'thali_painter.dart';
+import 'plating.dart';
+import 'table_painter.dart';
 
 /// A damped spring, stepped by hand so it can change its mind at any moment.
 class _Spring {
@@ -47,6 +49,9 @@ class _Placed {
   bool landed = false;
   Offset grip = Offset.zero;
 
+  /// Its seat before it was taken away.
+  Seat last = const Seat(Offset.zero, .2);
+
   Serving get serving => Serving(
     dish,
     level: level.x.clamp(0, 1),
@@ -57,12 +62,13 @@ class _Placed {
   );
 }
 
-/// The thali. Drop dishes on it, drag them off, tap one to look closer, or
-/// drag across the bare steel to move the light.
-class ThaliView extends StatefulWidget {
-  const ThaliView({
+/// A laid table. Drop dishes on it, drag them off, tap one to look closer, or
+/// drag across the bare plate to move the light.
+class TableView extends StatefulWidget {
+  const TableView({
     super.key,
     required this.servings,
+    required this.ware,
     this.onTap,
     this.onRemove,
     this.onDrop,
@@ -70,9 +76,13 @@ class ThaliView extends StatefulWidget {
     this.warm = 0,
     this.describe,
     this.sweep = false,
+    this.slides = false,
   });
 
   final List<Serving> servings;
+
+  /// What it is all served on.
+  final Ware ware;
   final ValueChanged<String>? onTap;
   final ValueChanged<String>? onRemove;
 
@@ -89,11 +99,15 @@ class ThaliView extends StatefulWidget {
   /// Light slides across the plate once when it appears.
   final bool sweep;
 
+  /// Lies on a page that slides sideways. Pulling a dish up or down still
+  /// lifts it off.
+  final bool slides;
+
   @override
-  State<ThaliView> createState() => _ThaliViewState();
+  State<TableView> createState() => _TableViewState();
 }
 
-class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMixin {
+class _TableViewState extends State<TableView> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
   final _steel = ValueNotifier(0);
   final _steam = ValueNotifier(0);
@@ -106,6 +120,12 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
   Offset? _dropAt;
   _Placed? _held;
   bool _shining = false;
+  late final _wareX = _Spring(0);
+  late final _wareY = _Spring(0);
+  late final _wareSize = _Spring(1);
+  late Ware _ware = widget.ware;
+  double _turn = 0;
+  Setting _setting = const Setting(Ware.plate, Offset.zero, 1, {});
   double _side = 1;
 
   bool get _hot => _placed.values.any((p) => p.heat.x > .01 || p.heat.x < (p.target?.heat ?? 0));
@@ -117,7 +137,7 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
   }
 
   @override
-  void didUpdateWidget(ThaliView old) {
+  void didUpdateWidget(TableView old) {
     super.didUpdateWidget(old);
     _sync();
   }
@@ -129,9 +149,12 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
   }
 
   void _sync({bool first = false}) {
-    final seats = layThali([for (final s in widget.servings) s.dish]);
+    final dishes = [for (final s in widget.servings) ?dishById[s.dish]];
+    final setting = lay(dishes, widget.ware);
+    final seats = setting.seats;
     for (final s in widget.servings) {
-      final seat = seats[s.dish]!;
+      final seat = seats[s.dish];
+      if (seat == null) continue;
       var p = _placed[s.dish];
       if (p == null || p.leaving) {
         final from = first ? seat.at : _dropAt ?? p?.serving.let((_) => Offset(p!.x.x, p.y.x)) ?? Offset(seat.at.dx * .4, 1.25);
@@ -139,6 +162,7 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
         p.level.x = s.level;
         p.garnish.x = s.garnish;
         p.heat.x = first ? s.heat : 0;
+        p.size.x = s.scale;
         if (first) {
           p.lift.x = 0;
           p.landed = true;
@@ -146,12 +170,19 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
         _placed[s.dish] = p;
       }
       p.target = s;
+      p.last = seat;
     }
     _dropAt = null;
     for (final p in _placed.values) {
       if (!seats.containsKey(p.dish)) p.leaving = true;
     }
     _seats = seats;
+    _setting = setting;
+    if (first) {
+      _wareX.x = setting.at.dx;
+      _wareY.x = setting.at.dy;
+      _wareSize.x = setting.size;
+    }
     // The first time, didChangeDependencies follows and starts the motion.
     if (!first) _wake();
   }
@@ -168,6 +199,11 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
       }
       _lightX.x = _lightTo.dx;
       _lightY.x = _lightTo.dy;
+      _wareX.x = _setting.at.dx;
+      _wareY.x = _setting.at.dy;
+      _wareSize.x = _setting.size;
+      _ware = widget.ware;
+      _turn = 0;
       _ticker.stop();
       _steel.value++;
       _steam.value++;
@@ -190,7 +226,7 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
       ..level.x = t.level
       ..garnish.x = t.garnish
       ..heat.x = t.heat
-      ..size.x = 1
+      ..size.x = t.scale
       ..landed = true;
   }
 
@@ -236,7 +272,18 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
         m |= p.level.step(t.level, h, stiffness: 26, damping: 11);
         m |= p.garnish.step(t.garnish, h, stiffness: 40, damping: 13);
         m |= p.heat.step(t.heat, h, stiffness: 6, damping: 5);
+        m |= p.size.step(t.scale, h, stiffness: 190, damping: 17);
         moving |= m;
+      }
+      moving |= _wareX.step(_setting.at.dx, h, stiffness: 150, damping: 20);
+      moving |= _wareY.step(_setting.at.dy, h, stiffness: 150, damping: 20);
+      moving |= _wareSize.step(_setting.size, h, stiffness: 150, damping: 20);
+      // A new plate slides in under the food: up, swapped, down again.
+      if (_ware != widget.ware || _turn > 0) {
+        _turn += h / .34;
+        if (_turn >= .5) _ware = widget.ware;
+        if (_turn >= 1) _turn = 0;
+        moving = true;
       }
       moving |= _lightX.step(_lightTo.dx, h, stiffness: _shining ? 90 : 14, damping: _shining ? 18 : 6.5);
       moving |= _lightY.step(_lightTo.dy, h, stiffness: _shining ? 90 : 14, damping: _shining ? 18 : 6.5);
@@ -266,7 +313,7 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
     for (final o in _placed.values) {
       if (o.leaving) continue;
       if ((p - Offset(o.x.x, o.y.x)).distance > o.radius.x) continue;
-      if (hit == null || dishById[o.dish]!.vessel == Vessel.katori) hit = o;
+      if (hit == null || _seats[o.dish]?.holder != Holder.none) hit = o;
     }
     return hit;
   }
@@ -319,6 +366,29 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
     _wake();
   }
 
+  /// On a sliding page only an upward or downward pull takes a dish.
+  Widget? _lifted(Widget? child) {
+    if (!widget.slides || widget.onRemove == null) return child;
+    Offset local(Offset global) => (_table.currentContext!.findRenderObject()! as RenderBox).globalToLocal(global);
+    return RawGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      gestures: {
+        _Pull: GestureRecognizerFactoryWithHandlers<_Pull>(_Pull.new, (g) {
+          g
+            ..dragStartBehavior = DragStartBehavior.down
+            ..onStart = ((d) => _panStart(DragStartDetails(localPosition: local(d.globalPosition), globalPosition: d.globalPosition)))
+            ..onUpdate = ((d) => _panUpdate(DragUpdateDetails(localPosition: local(d.globalPosition), globalPosition: d.globalPosition)))
+            ..onEnd = _panEnd
+            ..onCancel = _panEnd;
+        }),
+      },
+      child: child,
+    );
+  }
+
+  final _table = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final ratio = MediaQuery.devicePixelRatioOf(context);
@@ -328,9 +398,14 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
         _side = box.biggest.shortestSide;
         List<Serving> servings() => [for (final p in _placed.values) p.serving];
         Map<String, Seat> seats() => {
-          for (final p in _placed.values) p.dish: Seat(Offset(p.x.x, p.y.x), p.radius.x),
+          for (final p in _placed.values)
+            p.dish: () {
+              final s = _seats[p.dish] ?? p.last;
+              return Seat(Offset(p.x.x, p.y.x), p.radius.x, holder: s.holder, lie: s.lie, room: s.room);
+            }(),
         };
         return SizedBox.square(
+          key: _table,
           dimension: _side,
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
@@ -341,19 +416,20 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
                     final hit = _at(_plate(d.localPosition));
                     if (hit != null) widget.onTap!(hit.dish);
                   },
-            onPanStart: _panStart,
-            onPanUpdate: _panUpdate,
-            onPanEnd: _panEnd,
-            onPanCancel: _panEnd,
+            onPanStart: widget.slides ? null : _panStart,
+            onPanUpdate: widget.slides ? null : _panUpdate,
+            onPanEnd: widget.slides ? null : _panEnd,
+            onPanCancel: widget.slides ? null : _panEnd,
             child: Stack(
               clipBehavior: Clip.none,
               fit: StackFit.expand,
               children: [
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: ThaliPainter(
+                    painter: TablePainter(
                       servings: servings,
                       seats: seats,
+                      ware: () => WareNow(_ware, at: Offset(_wareX.x, _wareY.x), size: _wareSize.x, turn: _turn),
                       light: () => Offset(_lightX.x, _lightY.x),
                       pixelRatio: ratio,
                       warm: widget.warm,
@@ -394,7 +470,7 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
                         image: true,
                         label: widget.describe?.call(s.dish) ?? dishById[s.dish]!.name,
                         onTap: widget.onTap == null ? null : () => widget.onTap!(s.dish),
-                        child: widget.onTap == null
+                        child: _lifted(widget.onTap == null
                             ? null
                             : FocusableActionDetector(
                                 mouseCursor: SystemMouseCursors.click,
@@ -411,7 +487,7 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
                                     ),
                                   ),
                                 ),
-                              ),
+                              )),
                       ),
                     ),
               ],
@@ -422,7 +498,7 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
     );
 
     if (widget.onDrop != null) {
-      final thali = plate;
+      final table = plate;
       plate = DragTarget<String>(
         onWillAcceptWithDetails: (d) => true,
         onAcceptWithDetails: (d) {
@@ -432,11 +508,19 @@ class _ThaliViewState extends State<ThaliView> with SingleTickerProviderStateMix
           widget.onDrop!(d.data);
           _dropAt = null;
         },
-        builder: (context, _, _) => Center(child: thali),
+        builder: (context, _, _) => Center(child: table),
       );
     }
     return plate;
   }
+}
+
+/// A drag that starts a little earlier than the page does, so a dish that is
+/// pulled up comes along.
+class _Pull extends VerticalDragGestureRecognizer {
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind kind, double? deviceTouchSlop) =>
+      globalDistanceMoved.abs() > (kind == PointerDeviceKind.mouse ? .8 : 13);
 }
 
 extension<T> on T {
