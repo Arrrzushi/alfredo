@@ -43,7 +43,12 @@ class Cooking extends ChangeNotifier {
     final saved = k.session;
     if (saved == null) return null;
     try {
-      final Menu menu = k.menuFor((saved['dishes']! as List).cast());
+      // For the people and the appetite it was started for.
+      final Menu menu = k.menuFor(
+        (saved['dishes']! as List).cast(),
+        people: (saved['people'] as num?)?.toInt(),
+        portion: (saved['portion'] as num?)?.toDouble(),
+      );
       final session = CookSession.restore(
         (saved['session']! as Map).cast(),
         menu: menu,
@@ -119,6 +124,8 @@ class Cooking extends ChangeNotifier {
     _kitchen.saveSession({
       'dishes': [for (final d in session.menu.dishes) d.id],
       'burners': session.burners,
+      'people': session.menu.people,
+      'portion': session.menu.portion,
       'at': _kitchen.now.toIso8601String(),
       'session': session.toJson(),
     });
@@ -140,7 +147,7 @@ class Cooking extends ChangeNotifier {
         case ServingMoved(:final seconds):
           final m = (seconds.abs() / 60).round();
           if (m > 0) {
-            _show('Dinner moves ${m == 1 ? 'a minute' : '$m minutes'} ${seconds > 0 ? 'later' : 'earlier'}');
+            _show('Serving moves ${m == 1 ? 'a minute' : '$m minutes'} ${seconds > 0 ? 'later' : 'earlier'}');
             if (seconds > 0) say.add('No problem. Everything else moves with you.');
           }
         case HandsFree(:final next):
@@ -192,11 +199,11 @@ class Cooking extends ChangeNotifier {
     final left = session.plan.serveAt - session.now;
     final String text;
     if (h != null) {
-      text = '${spokenTime(h.end - session.now)} for this. Dinner in ${spokenTime(left)}.';
+      text = '${spokenTime(h.end - session.now)} for this. Ready in ${spokenTime(left)}.';
     } else if (session.next case final n?) {
-      text = '${spokenTime(n.start - session.now)} until ${session.menu.def(n.step).title.toLowerCase()}. Dinner in ${spokenTime(left)}.';
+      text = '${spokenTime(n.start - session.now)} until ${session.menu.def(n.step).title.toLowerCase()}. Ready in ${spokenTime(left)}.';
     } else {
-      text = 'Dinner in ${spokenTime(left)}.';
+      text = 'Ready in ${spokenTime(left)}.';
     }
     _show(text);
     unawaited(_speaker.say(text));
@@ -207,7 +214,7 @@ class Cooking extends ChangeNotifier {
     final before = session.plan.serveAt;
     _act(session.needMore(minutes * 60));
     if (session.plan.serveAt - before < 30) {
-      _show('There was room for that. Dinner is still on time');
+      _show('There was room for that. You are still on time');
       _say('Fine. There was room for that.');
       notifyListeners();
     }
@@ -274,7 +281,7 @@ class Cooking extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Lets the thali screen know there is, or is no longer, a meal on the stove.
+  /// Lets the table know there is, or is no longer, a meal on the stove.
   void refreshKitchen() {
     _save();
     _kitchen.touch();
