@@ -286,6 +286,8 @@ Future<T?> showSheet<T>(BuildContext context, WidgetBuilder builder) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    // A strip of the page stays in sight, to tap your way back.
+    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .92),
     backgroundColor: Tone.bright,
     barrierColor: const Color(0x66182126),
     elevation: 0,

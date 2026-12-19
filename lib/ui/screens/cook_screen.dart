@@ -5,12 +5,17 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../engine/dish.dart';
+import '../../engine/menu.dart';
 import '../../engine/planner.dart';
 import '../../services/voice.dart';
 import '../../state/cooking.dart';
+import '../../data/ingredients.dart';
 import '../../state/kitchen.dart';
-import '../thali/thali_painter.dart';
-import '../thali/thali_view.dart';
+import '../table/food.dart' show Lie;
+import '../table/plating.dart';
+import '../table/table_painter.dart';
+import '../table/table_view.dart';
 import '../theme/tokens.dart';
 import '../widgets/controls.dart';
 import '../widgets/fit_text.dart';
@@ -89,7 +94,7 @@ class _CookScreenState extends State<CookScreen> {
         children: [
           Text('Leave the stove?', style: anek(30, weight: 740, width: 96, height: 1.1)),
           const SizedBox(height: 8),
-          Text('The timers keep running. You can come back from the thali.', style: anek(18)),
+          Text('The timers keep running. You can come back from the table.', style: anek(18)),
           const SizedBox(height: 18),
           MainButton('Leave and keep the timers', onPressed: () => Navigator.pop(context, false)),
           const SizedBox(height: 8),
@@ -100,7 +105,7 @@ class _CookScreenState extends State<CookScreen> {
     if (stop == null || !mounted) return;
     if (stop) c.abandon();
     Navigator.of(context).pop();
-    // The thali screen shows "Back to the stove" from what was saved.
+    // The table shows "Back to the stove" from what was saved.
     c.refreshKitchen();
   }
 
@@ -211,7 +216,7 @@ class _TopBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Dinner at ${clock(context, c.clockAt(c.session.plan.serveAt))}',
+                  '${mealWord(c.clockAt(c.session.plan.serveAt))} at ${clock(context, c.clockAt(c.session.plan.serveAt))}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: anek(20, weight: 700, width: 98, height: 1.15, tabular: true),
@@ -507,7 +512,8 @@ class _Free extends StatelessWidget {
     final s = c.session;
     final next = s.next;
     final wait = next == null ? s.plan.serveAt - s.now : next.start - s.now;
-    final thali = ThaliView(
+    final table = TableView(
+      ware: context.read<Kitchen>().ware,
       servings: [for (final d in s.menu.dishes) cookingServing(c, d.id)],
       describe: (id) => '${s.menu.dish(id).name}, ${s.isReady(id) ? 'ready' : '${(s.progress(id) * 100).round()} percent done'}',
     );
@@ -539,7 +545,7 @@ class _Free extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
         child: Row(
           children: [
-            Expanded(flex: 5, child: Center(child: thali)),
+            Expanded(flex: 5, child: Center(child: table)),
             const SizedBox(width: 20),
             Expanded(flex: 6, child: words),
           ],
@@ -553,7 +559,7 @@ class _Free extends StatelessWidget {
         children: [
           words,
           const SizedBox(height: 12),
-          Expanded(child: Center(child: thali)),
+          Expanded(child: Center(child: table)),
         ],
       ),
     );
@@ -567,7 +573,7 @@ Serving cookingServing(Cooking c, String dish) {
   return Serving(dish, level: ready ? 1 : p * .92, garnish: ready ? 1 : 0, heat: c.session.heat(dish));
 }
 
-/// A strip of what the burners are doing while your hands do something else.
+/// A strip of what the burners and the oven are doing while your hands do something else.
 class _Stove extends StatelessWidget {
   const _Stove();
 
@@ -576,9 +582,10 @@ class _Stove extends StatelessWidget {
     final c = context.watch<Cooking>();
     final s = c.session;
     final on = s.onBurners;
+    final baking = [for (final a in s.inOven) if (!a.step.hands) a];
     final resting = [
       for (final a in s.alone)
-        if (!a.step.burner) a,
+        if (!a.step.burner && a.step.oven == null) a,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -593,13 +600,16 @@ class _Stove extends StatelessWidget {
               style: anek(15.5, weight: 540, height: 1.2, color: Tone.wet),
             ),
           ),
-        if (on.any((s) => s != null))
+        if (baking.isNotEmpty || on.any((s) => s != null))
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (i, slot) in on.indexed)
-                Expanded(
-                  child: _Burner(index: i, slot: slot, cooking: c),
-                ),
+              if (on.any((s) => s != null) || baking.isEmpty)
+                for (final (i, slot) in on.indexed)
+                  Expanded(
+                    child: _Burner(index: i, slot: slot, cooking: c),
+                  ),
+              if (baking.isNotEmpty) Expanded(child: _Oven(slots: baking, cooking: c)),
             ],
           ),
       ],
@@ -661,6 +671,97 @@ class _Burner extends StatelessWidget {
   }
 }
 
+class _Oven extends StatelessWidget {
+  const _Oven({required this.slots, required this.cooking});
+  final List<Slot> slots;
+  final Cooking cooking;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = cooking.session;
+    final first = slots.reduce((a, b) => a.end <= b.end ? a : b);
+    final heating = first.step.id == ovenHot;
+    final name = heating ? 'Oven, warming' : listed([for (final s in slots) session.menu.dish(s.step.dish).name]);
+    final time = shortTime(math.max(0, first.end - session.now));
+    final degrees = '${first.step.oven}°C';
+    return Semantics(
+      container: true,
+      label: 'Oven at $degrees: ${heating ? 'warming up' : name}, $time',
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          SizedBox(
+            width: 78,
+            height: 62,
+            child: CustomPaint(
+              painter: _OvenPainter(
+                dishes: heating ? const [] : [for (final s in slots.take(2)) s.step.dish],
+                left: ((first.end - cooking.seconds) / math.max(1, first.end - first.start)).clamp(0.0, 1.0),
+                glow: heating ? 1 - ((first.end - cooking.seconds) / math.max(1, first.end - first.start)).clamp(0.0, 1.0) : 1,
+                ratio: MediaQuery.devicePixelRatioOf(context),
+              ),
+            ),
+          ),
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: anek(14.5, weight: 640, width: 86, height: 1.2)),
+          Text('$time, $degrees', maxLines: 1, overflow: TextOverflow.ellipsis, style: anek(14, weight: 540, width: 84, height: 1.15, color: Tone.wet, tabular: true)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The oven door with the light on. A bar along its handle burns down.
+class _OvenPainter extends CustomPainter {
+  const _OvenPainter({required this.dishes, required this.left, required this.glow, required this.ratio});
+  final List<String> dishes;
+  final double left;
+  final double glow;
+  final double ratio;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final body = RRect.fromRectAndRadius(Rect.fromLTWH(2, 3, size.width - 4, size.height - 6), const Radius.circular(9));
+    canvas.drawRRect(body.shift(const Offset(0, 2)), Paint()
+      ..color = const Color(0x4425343C)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    canvas.drawRRect(body, Paint()
+      ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF5A4A41), Color(0xFF2E1A12), Color(0xFF1D0F0A)]).createShader(body.outerRect));
+    // What is left, on the handle.
+    final bar = Rect.fromLTWH(10, 10, size.width - 20, 5);
+    canvas.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(3)), Paint()..color = const Color(0xFF7C6A60));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(bar.left, bar.top, bar.width * left, bar.height), const Radius.circular(3)),
+      Paint()..color = const Color(0xFFF3A60F),
+    );
+    final window = RRect.fromRectAndRadius(Rect.fromLTRB(9, 20, size.width - 9, size.height - 9), const Radius.circular(5));
+    canvas.drawRRect(window, Paint()..color = const Color(0xFF1A0C06));
+    canvas.save();
+    canvas.clipRRect(window);
+    canvas.drawRect(window.outerRect, Paint()
+      ..shader = RadialGradient(center: const Alignment(0, .9), radius: 1.1, colors: [
+        const Color(0xFFF3A60F).withValues(alpha: .30 + .62 * glow),
+        const Color(0xFFB3241A).withValues(alpha: .16 + .40 * glow),
+        const Color(0x00000000),
+      ], stops: const [0, .55, 1]).createShader(window.outerRect));
+    for (final (i, d) in dishes.indexed) {
+      canvas.save();
+      canvas.translate(size.width / 2 + (dishes.length == 1 ? 0 : (i == 0 ? -14 : 14)), window.outerRect.center.dy + 2);
+      // From the front, a round dish is an ellipse.
+      canvas.scale(1, .62);
+      paintServing(canvas, Serving(d, level: 1, garnish: 0), const Seat(Offset.zero, 1), dishes.length == 1 ? 22 : 14, Offset.zero, ratio);
+      canvas.restore();
+    }
+    final rack = Paint()
+      ..color = const Color(0x66FFE2A8)
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(window.left, window.bottom - 5), Offset(window.right, window.bottom - 5), rack);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OvenPainter old) => old.left != left || old.glow != glow || old.dishes.length != dishes.length || old.dishes.firstOrNull != dishes.firstOrNull;
+}
+
 class _PanPainter extends CustomPainter {
   const _PanPainter({required this.dish, required this.left, required this.level, required this.time, required this.ratio});
   final String? dish;
@@ -677,7 +778,7 @@ class _PanPainter extends CustomPainter {
       stand: dish == null);
     if (dish == null) return;
     canvas.translate(c.dx, c.dy);
-    paintServing(canvas, Serving(dish!, level: level, garnish: 0), r * .63, Offset.zero, ratio);
+    paintServing(canvas, Serving(dish!, level: level, garnish: 0), const Seat(Offset.zero, 1, holder: Holder.katori, lie: Lie.bowl), r * .63, Offset.zero, ratio);
   }
 
   @override
@@ -773,7 +874,7 @@ class _Next extends StatelessWidget {
     if (s.paused) return MainButton('Carry on', height: 72, size: 27, onPressed: c.resumeCooking);
     if (s.hands != null) return MainButton('Done', height: 72, size: 27, onPressed: c.next);
     return MainButton(
-      s.canStartNext ? 'Start it early' : 'Wait for the pans',
+      s.canStartNext ? 'Start it early' : s.onBurners.every((b) => b == null) && s.inOven.isNotEmpty ? 'Wait for the oven' : 'Wait for the pans',
       height: 72,
       size: s.canStartNext ? 25 : 22,
       onPressed: s.canStartNext ? c.next : null,
@@ -824,7 +925,8 @@ class _FinishState extends State<_Finish> with SingleTickerProviderStateMixin {
     final hot = s.menu.dishes.where((d) => !d.cold).length;
     final late_ = s.finishedAt - s.promised;
 
-    final plate = ThaliView(
+    final plate = TableView(
+      ware: k.ware,
       warm: .6,
       servings: [for (final d in s.menu.dishes) Serving(d.id, garnish: _hot ? 1 : 0, heat: d.cold || !_hot ? 0 : 1)],
     );
@@ -839,7 +941,10 @@ class _FinishState extends State<_Finish> with SingleTickerProviderStateMixin {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('खाना तैयार है', style: devanagari(low ? 22 : across ? 30 : 25, weight: 600, color: Tone.tamarind)),
+        if (k.hindi && s.menu.dishes.first.cuisine == Cuisine.indian)
+          Text('खाना तैयार है', style: devanagari(low ? 22 : across ? 30 : 25, weight: 600, color: Tone.tamarind))
+        else
+          Text(s.menu.dishes.first.cuisine.hello, style: anek(low ? 22 : across ? 30 : 25, weight: 620, width: 96, height: 1.2)),
         Text('Serve now', style: anek(low ? 52 : across ? 88 : 66, weight: 800, width: 112, height: .92, spacing: -1.5)),
         const SizedBox(height: 10),
         Text(facts, style: anek(low ? 17.5 : 19, weight: 540, height: 1.3)),
@@ -849,30 +954,44 @@ class _FinishState extends State<_Finish> with SingleTickerProviderStateMixin {
         ],
       ],
     );
-    void leave() => Navigator.of(context).pop();
+    final used = c.practice ? const <Used>[] : k.usedBy(s.menu);
+    void leave() {
+      Navigator.of(context).pop();
+      // It is eaten. The table is free for the next idea.
+      if (!c.practice) {
+        k.wanted = null;
+        k.clearPlate();
+      }
+    }
+
     final actions = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!c.practice && k.pantry.isNotEmpty)
-          _Dark('Take it out of the pantry', () {
-            k.useUp(s.menu);
-            tell(context, 'The pantry is up to date');
+        if (used.isNotEmpty) ...[
+          Text(_usedText(used), style: anek(16.5, weight: 540, height: 1.3)),
+          const SizedBox(height: 10),
+          _Dark('Take it out of the kitchen', () {
+            final took = k.useUp(s.menu);
+            final gone = took.where((u) => u.left == 0).length;
             leave();
-          })
-        else
-          _Dark(c.practice ? 'Back to the plan' : 'Back to the thali', leave),
-        if (!c.practice && k.pantry.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Press(
-              onPressed: leave,
-              child: SizedBox(
-                height: 48,
-                child: Center(child: Text('Leave the pantry as it is', style: anek(17, weight: 620))),
-              ),
+            tell(
+              context,
+              gone == 0 ? 'Your kitchen is up to date' : 'Your kitchen is up to date. ${count(gone, 'thing')} used up',
+              action: 'Undo',
+              onAction: () => k.putBack(took),
+            );
+          }),
+          const SizedBox(height: 8),
+          Press(
+            onPressed: leave,
+            child: SizedBox(
+              height: 48,
+              child: Center(child: Text('Leave the kitchen as it is', style: anek(17, weight: 620))),
             ),
           ),
+        ] else
+          _Dark(c.practice ? 'Back to the plan' : 'Back to the table', leave),
       ],
     );
 
@@ -922,6 +1041,21 @@ class _FinishState extends State<_Finish> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// "From your kitchen: 4 eggs, 300 g spinach and 5 more things."
+String _usedText(List<Used> used) {
+  final most = [...used]..sort((a, b) => a.left.compareTo(b.left));
+  final names = [
+    for (final u in most.take(3))
+      () {
+        final i = ingredients[u.item.ingredient]!;
+        final n = tidyAmount(u.amount, i.unit);
+        return '${formatAmount(n, i.unit)} ${nameFor(i, n).toLowerCase()}';
+      }(),
+  ];
+  final more = used.length - names.length;
+  return 'From your kitchen: ${more == 0 ? listed(names) : '${names.join(', ')} and ${count(more, 'more thing')}'}.';
 }
 
 class _Dark extends StatelessWidget {

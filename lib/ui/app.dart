@@ -6,13 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../services/account.dart';
-import '../services/assistant.dart';
+import '../services/assistant.dart' show Assistant;
 import '../services/spotter.dart';
 import '../services/voice.dart';
 import '../state/kitchen.dart';
-import 'screens/pantry_screen.dart';
+import '../state/recipes.dart';
+import 'screens/cookbook_screen.dart';
+import 'screens/kitchen_screen.dart';
 import 'screens/shopping_screen.dart';
-import 'screens/thali_screen.dart';
+import 'screens/table_screen.dart';
 import 'theme/tokens.dart';
 import 'widgets/controls.dart';
 import 'widgets/icons.dart';
@@ -45,7 +47,8 @@ class AlfredoApp extends StatelessWidget {
     providers: [
       ChangeNotifierProvider<Kitchen>.value(value: kitchen),
       Provider<Account>.value(value: services.account),
-      Provider<Assistant>.value(value: services.assistant),
+      ListenableProvider<Assistant>.value(value: services.assistant),
+      ChangeNotifierProvider<Recipes>(create: (_) => Recipes(kitchen, services.assistant)),
       Provider<Spotter>.value(value: services.spotter),
       Provider<Speaker>.value(value: services.speaker),
       Provider<Microphone>.value(value: services.microphone),
@@ -97,6 +100,9 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int _tab = 0;
+
+  /// A page is built when it is first opened, and stays after that.
+  final _seen = {0};
   late final Timer _minute;
 
   @override
@@ -117,9 +123,12 @@ class _ShellState extends State<Shell> {
     super.dispose();
   }
 
-  static const _tabs = [(Glyph.thali, 'Thali'), (Glyph.jar, 'Pantry'), (Glyph.bag, 'Shopping')];
+  static const _tabs = [(Glyph.plate, 'Table'), (Glyph.book, 'Cookbook'), (Glyph.fridge, 'Kitchen'), (Glyph.bag, 'Shopping')];
 
-  void _go(int i) => setState(() => _tab = i);
+  void _go(int i) => setState(() {
+    _tab = i;
+    _seen.add(i);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -130,17 +139,26 @@ class _ShellState extends State<Shell> {
       index: _tab,
       children: [
         for (final (i, page) in [
-          const ThaliScreen(),
-          const PantryScreen(),
-          ShoppingScreen(onThali: () => _go(0)),
+          const TableScreen(),
+          CookbookScreen(onTable: () => _go(0)),
+          KitchenScreen(onTable: () => _go(0)),
+          ShoppingScreen(onTable: () => _go(0)),
         ].indexed)
           // Pages that are not on screen do not animate.
-          TickerMode(enabled: i == _tab, child: page),
+          TickerMode(
+            enabled: i == _tab,
+            // The cloth on the table runs under the status bar.
+            child: !_seen.contains(i)
+                ? const SizedBox()
+                : i == 0 && !wide
+                ? page
+                : SafeArea(bottom: false, left: false, right: wide, child: page),
+          ),
       ],
     );
     final items = [
       for (final (i, (glyph, text)) in _tabs.indexed)
-        _Tab(glyph, text, on: i == _tab, onPressed: () => _go(i), count: i == 2 ? toBuy : 0, wide: wide),
+        _Tab(glyph, text, on: i == _tab, onPressed: () => _go(i), count: i == 3 ? toBuy : 0, wide: wide),
     ];
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
@@ -155,20 +173,20 @@ class _ShellState extends State<Shell> {
         },
         child: Scaffold(
           backgroundColor: Tone.steel,
-          body: SafeArea(
-            bottom: false,
-            child: wide
-                ? Row(
-                    children: [
-                      SizedBox(
-                        width: low ? 84 : 112,
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 10, children: items),
+          body: wide
+              ? Row(
+                  children: [
+                    SafeArea(
+                      right: false,
+                      child: SizedBox(
+                        width: low ? 84 : 108,
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: low ? 0 : 10, children: items),
                       ),
-                      Expanded(child: pages),
-                    ],
-                  )
-                : pages,
-          ),
+                    ),
+                    Expanded(child: pages),
+                  ],
+                )
+              : pages,
           bottomNavigationBar: wide
               ? null
               : DecoratedBox(
@@ -201,8 +219,8 @@ class _Tab extends StatelessWidget {
     excludeChild: true,
     give: .94,
     child: Container(
-      height: wide ? 78 : 58,
-      width: wide ? 88 : null,
+      height: wide ? 76 : 58,
+      width: wide ? 92 : null,
       alignment: Alignment.center,
       child: Column(
         mainAxisSize: MainAxisSize.min,

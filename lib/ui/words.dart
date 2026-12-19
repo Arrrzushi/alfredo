@@ -17,6 +17,14 @@ String clock(BuildContext context, DateTime t) {
   return b.isEmpty ? a : '$a $b';
 }
 
+/// What you call a meal at this hour.
+String mealWord(DateTime t) => switch (t.hour) {
+  >= 4 && < 11 => 'Breakfast',
+  >= 11 && < 16 => 'Lunch',
+  >= 16 && < 22 => 'Dinner',
+  _ => 'Supper',
+};
+
 /// "4:05" for a countdown.
 String countdown(int seconds) {
   final s = seconds.abs();

@@ -3,21 +3,24 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../engine/dish.dart' show ovenHot, ovenOn;
 import '../../engine/menu.dart';
 import '../../engine/planner.dart';
 import '../../state/kitchen.dart';
-import '../thali/thali_painter.dart';
-import '../thali/thali_view.dart';
+import '../table/plating.dart';
+import '../table/table_painter.dart';
+import '../table/table_view.dart';
 import '../theme/dish_tones.dart';
 import '../theme/tokens.dart';
 import '../widgets/controls.dart';
 import '../widgets/icons.dart';
 import '../words.dart';
 import 'cook_screen.dart';
-import 'thali_screen.dart';
+import 'dish_sheet.dart';
+import 'table_screen.dart' show sideBySide;
 
 /// The whole meal woven into one timeline: your hands on the left, the burners
-/// on the right, and every dish running down into the plate.
+/// and the oven on the right, and every dish running down into the plate.
 class PlanScreen extends StatelessWidget {
   const PlanScreen({super.key});
 
@@ -42,7 +45,10 @@ class PlanScreen extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          '${hands >= plan.length * .97 ? 'There is something for your hands all the way.' : 'Your hands are busy for ${(hands / 60).round()} of them.'} Each colour is a dish, and they all run down into the plate.',
+          [
+            hands >= plan.length * .97 ? 'There is something for your hands all the way.' : 'Your hands are busy for ${(hands / 60).round()} of them.',
+            if (k.chosen.length > 1) 'Each colour is a dish, and they all run down into the plate.',
+          ].join(' '),
           style: anek(17.5, color: Tone.wet),
         ),
         for (final d in k.chosen)
@@ -145,7 +151,7 @@ class PlanScreen extends StatelessWidget {
 class _Back extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
-      IconPress(Glyph.back, label: 'Back to the thali', onPressed: () => Navigator.maybePop(context));
+      IconPress(Glyph.back, label: 'Back to the table', onPressed: () => Navigator.maybePop(context));
 }
 
 /// Turns time into height. Short steps get room for their words, and long waits
@@ -197,13 +203,17 @@ class Timeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final y = TimeScale(plan, textScale);
-    final burners = kitchen.burners;
     final menu = kitchen.menu;
+    final tones = tonesFor([for (final d in menu.dishes) d.id]);
+    // Burners that are used, and the oven when something goes in it.
+    final burners = plan.slots.map((s) => (s.burner ?? -1) + 1).fold(0, math.max);
+    final bakes = plan.slots.any((s) => s.step.oven != null && !s.step.hands);
+    final lanes = burners + (bakes ? 1 : 0);
     return LayoutBuilder(
       builder: (context, box) {
-        final lane = box.maxWidth > 520 ? 46.0 : (burners == 4 ? 28.0 : 33.0);
+        final lane = box.maxWidth > 520 ? 46.0 : (lanes > 3 ? 28.0 : 33.0);
         final handsLeft = _clockWidth * math.min(textScale, 1.5);
-        final lanesLeft = box.maxWidth - burners * (lane + 5);
+        final lanesLeft = box.maxWidth - lanes * (lane + 5);
         final gutter = menu.dishes.length * 6.0 + 10;
         final handsRight = lanesLeft - gutter;
         double restX(String dish) => handsRight + 9 + menu.dishes.indexWhere((d) => d.id == dish) * 6.0;
@@ -230,6 +240,10 @@ class Timeline extends StatelessWidget {
                     plate: Offset(box.maxWidth / 2, top + y.height + fall + plate / 2),
                     plateRadius: plate / 2,
                     menu: menu,
+                    tones: tones,
+                    seats: lay(menu.dishes, kitchen.ware).seats,
+                    lanes: lanes,
+                    oven: bakes ? burners : null,
                   ),
                 ),
               ),
@@ -244,15 +258,15 @@ class Timeline extends StatelessWidget {
                   ],
                 ),
               ),
-              for (var b = 0; b < burners; b++)
+              for (var b = 0; b < lanes; b++)
                 Positioned(
                   left: laneX(b) - lane / 2,
                   width: lane,
                   top: 0,
                   child: Semantics(
-                    label: 'Burner ${b + 1}',
+                    label: b == burners ? 'Oven' : 'Burner ${b + 1}',
                     excludeSemantics: true,
-                    child: Center(child: GlyphIcon(Glyph.flame, size: 22, color: Tone.chilli)),
+                    child: Center(child: GlyphIcon(b == burners ? Glyph.oven : Glyph.flame, size: 22, color: Tone.chilli)),
                   ),
                 ),
               for (final s in plan.slots.where((s) => s.step.hands)) ...[
@@ -270,7 +284,7 @@ class Timeline extends StatelessWidget {
                   width: handsRight - handsLeft,
                   top: top + y(s.start) + 1.5,
                   height: y(s.end) - y(s.start) - 3,
-                  child: _HandsBlock(slot: s, menu: menu),
+                  child: _HandsBlock(slot: s, menu: menu, tone: tones[s.step.dish]!),
                 ),
               ],
               for (final s in plan.slots.where((s) => s.burner != null && !s.step.hands))
@@ -279,14 +293,27 @@ class Timeline extends StatelessWidget {
                   width: lane,
                   top: top + y(s.start),
                   height: math.max(20, y(s.end) - y(s.start)),
-                  child: _Upright(menu.dish(s.step.dish).name, color: onDish(s.step.dish), label: '${menu.def(s.step).title}, ${minutes(s.end - s.start)} on burner ${s.burner! + 1}'),
+                  child: _Upright(menu.dish(s.step.dish).name, color: onTone(tones[s.step.dish]!), label: '${menu.def(s.step).title}, ${minutes(s.end - s.start)} on burner ${s.burner! + 1}'),
+                ),
+              for (final b in ovenBars(plan))
+                Positioned(
+                  left: laneX(burners) - lane / 2 + lane / b.of * b.at,
+                  width: lane / b.of,
+                  top: top + y(b.slot.start),
+                  height: math.max(20, y(b.slot.end) - y(b.slot.start)),
+                  child: _Upright(
+                    b.heating ? '${b.slot.step.oven}°C' : menu.dish(b.slot.step.dish).name,
+                    color: b.heating ? Tone.tamarind : onTone(tones[b.slot.step.dish]!),
+                    label: '${menu.def(b.slot.step).title}, ${minutes(b.slot.end - b.slot.start)} in the oven at ${b.slot.step.oven} degrees',
+                  ),
                 ),
               Positioned(
                 left: (box.maxWidth - plate) / 2,
                 top: top + y.height + fall,
                 width: plate,
                 height: plate,
-                child: ThaliView(
+                child: TableView(
+                  ware: kitchen.ware,
                   servings: [for (final d in menu.dishes) Serving(d.id, heat: d.cold ? 0 : .8)],
                 ),
               ),
@@ -295,7 +322,7 @@ class Timeline extends StatelessWidget {
                 right: 0,
                 bottom: 0,
                 child: Text(
-                  'Dinner at ${clock(context, kitchen.serveAt)}',
+                  '${mealWord(kitchen.serveAt)} at ${clock(context, kitchen.serveAt)}',
                   textAlign: TextAlign.center,
                   style: anek(30, weight: 740, width: 104, height: 1.1),
                 ),
@@ -308,15 +335,44 @@ class Timeline extends StatelessWidget {
   }
 }
 
+/// One dish in the oven. Two at once share the lane.
+class OvenBar {
+  const OvenBar(this.slot, this.at, this.of);
+  final Slot slot;
+  final int at;
+  final int of;
+
+  /// Empty, on its way to being hot.
+  bool get heating => slot.step.id == ovenHot;
+}
+
+List<OvenBar> ovenBars(Plan plan) {
+  final all = [for (final s in plan.slots) if (s.step.oven != null && !s.step.hands && s.step.id != ovenOn) s]..sort((a, b) => a.start.compareTo(b.start));
+  final at = <Slot, int>{};
+  for (final s in all) {
+    final taken = {for (final o in at.keys) if (o.end > s.start && o.start < s.end) at[o]};
+    var i = 0;
+    while (taken.contains(i)) {
+      i++;
+    }
+    at[s] = i;
+  }
+  return [
+    for (final s in all)
+      OvenBar(s, at[s]!, 1 + [for (final o in all) if (o.end > s.start && o.start < s.end) at[o]!].fold(0, math.max)),
+  ];
+}
+
 class _HandsBlock extends StatelessWidget {
-  const _HandsBlock({required this.slot, required this.menu});
+  const _HandsBlock({required this.slot, required this.menu, required this.tone});
   final Slot slot;
   final Menu menu;
+  final Color tone;
 
   @override
   Widget build(BuildContext context) {
     final def = menu.def(slot.step);
-    final ink = onDish(slot.step.dish);
+    final ink = onTone(tone);
     return Press(
       onPressed: () => showSheet<void>(
         context,
@@ -341,7 +397,7 @@ class _HandsBlock extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(11, 3, 8, 3),
         alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(color: dishTone(slot.step.dish), borderRadius: BorderRadius.circular(9)),
+        decoration: BoxDecoration(color: tone, borderRadius: BorderRadius.circular(9)),
         child: Row(
           children: [
             Expanded(
@@ -403,8 +459,18 @@ class _ThreadPainter extends CustomPainter {
     required this.plate,
     required this.plateRadius,
     required this.menu,
+    required this.tones,
+    required this.seats,
+    required this.lanes,
+    required this.oven,
   });
 
+  final Map<String, Color> tones;
+  final Map<String, Seat> seats;
+  final int lanes;
+
+  /// Which lane is the oven, if any.
+  final int? oven;
   final Plan plan;
   final TimeScale y;
   final double top;
@@ -418,10 +484,8 @@ class _ThreadPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final seats = layThali([for (final d in menu.dishes) d.id]);
-    // Pressed channels for the burners.
-    final used = plan.slots.map((s) => s.burner ?? -1).fold(-1, math.max);
-    for (var b = 0; b <= used; b++) {
+    // Pressed channels for the burners and the oven.
+    for (var b = 0; b < lanes; b++) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTWH(laneX(b) - lane / 2, top, lane, y.height), const Radius.circular(9)),
         Paint()..color = Tone.pressed.withValues(alpha: .55),
@@ -431,7 +495,7 @@ class _ThreadPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round
-      ..color = dishTone(dish);
+      ..color = tones[dish]!;
 
     // Between steps, and once it is done, a dish runs down its own thread.
     final bottom = top + y.height + 8;
@@ -456,14 +520,33 @@ class _ThreadPainter extends CustomPainter {
 
     for (final s in plan.slots) {
       final a = top + y(s.start), b = top + y(s.end);
+      if (s.step.oven != null && !s.step.hands) continue;
       if (s.burner != null) {
         final rect = RRect.fromRectAndRadius(
           Rect.fromLTRB(laneX(s.burner!) - lane / 2, a + (s.step.hands ? 1.5 : 0), laneX(s.burner!) + lane / 2, b),
           const Radius.circular(7),
         );
-        canvas.drawRRect(rect, Paint()..color = dishTone(s.step.dish));
+        canvas.drawRRect(rect, Paint()..color = tones[s.step.dish]!);
       } else if (!s.step.hands) {
         canvas.drawLine(Offset(restX(s.step.dish), a + 5), Offset(restX(s.step.dish), b - 5), thread(s.step.dish, 5));
+      }
+    }
+    if (oven case final lane_?) {
+      for (final bar in ovenBars(plan)) {
+        final wide = lane / bar.of;
+        final left = laneX(lane_) - lane / 2 + wide * bar.at;
+        final a = top + y(bar.slot.start), b = top + y(bar.slot.end);
+        final rect = Rect.fromLTRB(left + (bar.at > 0 ? 1 : 0), a, left + wide - (bar.at < bar.of - 1 ? 1 : 0), b);
+        final paint = Paint();
+        if (bar.heating) {
+          // Warming up: cold steel to hot.
+          paint.shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00F0AC12), Color(0xFFF0AC12)]).createShader(rect);
+        } else {
+          paint.color = tones[bar.slot.step.dish]!;
+          final from = a + 8;
+          canvas.drawLine(Offset(restX(bar.slot.step.dish), from), Offset(rect.left + 2, from), thread(bar.slot.step.dish, 3.4));
+        }
+        canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(7)), paint);
       }
     }
   }

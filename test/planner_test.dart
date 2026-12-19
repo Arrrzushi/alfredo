@@ -1,5 +1,6 @@
 
 import 'package:alfredo/data/dishes.dart';
+import 'package:alfredo/data/dishes/indian.dart';
 import 'package:alfredo/data/ingredients.dart';
 import 'package:alfredo/engine/dish.dart';
 import 'package:alfredo/engine/menu.dart';
@@ -35,6 +36,14 @@ void expectFeasible(Plan plan, List<PlanStep> steps, int burners) {
       );
     }
   }
+  final baked = plan.slots.where((s) => s.step.oven != null).toList();
+  for (final s in baked) {
+    final with_ = baked.where((o) => o != s && o.start < s.end && o.end > s.start);
+    for (final o in with_) {
+      expect(sameHeat(o.step.oven!, s.step.oven!), isTrue, reason: '${s.step.key} and ${o.step.key} need a different heat');
+    }
+    expect(with_.where((o) => o.start <= s.start && o.end > s.start).length, lessThan(ovenShelves), reason: s.step.key);
+  }
   for (final s in plan.slots) {
     expect(s.step.burner, s.burner != null, reason: s.step.key);
     if (s.burner != null) expect(s.burner, inInclusiveRange(0, burners - 1));
@@ -47,7 +56,7 @@ void expectFeasible(Plan plan, List<PlanStep> steps, int burners) {
 }
 
 Iterable<List<String>> subsets(int maxSize) sync* {
-  final ids = [for (final d in dishes) d.id];
+  final ids = [for (final d in indian.take(10)) d.id];
   for (var mask = 1; mask < 1 << ids.length; mask++) {
     final pick = [
       for (var i = 0; i < ids.length; i++)
@@ -96,6 +105,47 @@ void main() {
       }
     });
 
+    test('there are at least sixty, from ten kitchens, with something for everyone', () {
+      expect(dishes.length, greaterThanOrEqualTo(60));
+      expect({for (final d in dishes) d.id}.length, dishes.length);
+      for (final c in Cuisine.values) {
+        expect(dishes.where((d) => d.cuisine == c).length, greaterThanOrEqualTo(4), reason: c.title);
+      }
+      final vegetarian = dishes.where((d) => Diet.vegetarian.allows(contentsOf(d))).length;
+      final vegan = dishes.where((d) => Diet.vegan.allows(contentsOf(d))).length;
+      printOnFailure('$vegetarian vegetarian, $vegan vegan of ${dishes.length}');
+      expect(vegetarian, greaterThanOrEqualTo(35));
+      expect(vegan, greaterThanOrEqualTo(18));
+    });
+
+    test('meat, fish and oven steps are written safely', () {
+      for (final d in dishes) {
+        final inside = contentsOf(d);
+        final text = d.steps.map((s) => '${s.title} ${s.say}').join(' ');
+        if (inside.contains(Holds.poultry)) expect(text, contains('74°C'), reason: d.id);
+        if (inside.contains(Holds.mince) && !text.contains('71°C')) expect(text, contains('no pink'), reason: d.id);
+        if (d.needsOven) {
+          expect({for (final s in d.steps) ?s.oven}.length, 1, reason: '${d.id} uses one oven temperature');
+          for (final s in d.steps.where((s) => s.oven != null && !s.hands && s.id != ovenHot)) {
+            final by = {for (final o in d.steps) o.id: o};
+            expect(s.after.any((a) => by[a]!.oven != null && by[a]!.holds == 0), isTrue, reason: '${d.id}/${s.id}');
+          }
+        }
+        expect(text, isNot(contains('\u2014')), reason: '${d.id} has a long dash');
+      }
+    });
+
+    test('what the words mention is on the ingredient list', () {
+      for (final d in dishes) {
+        final have = {for (final n in d.needs) n.ingredient};
+        for (final s in d.steps) {
+          for (final m in RegExp(r'\{(\w+)(:n)?\}').allMatches(s.say)) {
+            expect(have.contains(m[1]) || m[1] == 'oven' || m[1] == 'fan', isTrue, reason: '${d.id}/${s.id} {${m[1]}}');
+          }
+        }
+      }
+    });
+
     test('instructions fill in amounts for any number of people', () {
       for (final people in [1, 2, 3, 4, 6, 8]) {
         final menu = menuOf(dishById.keys, people: people);
@@ -129,6 +179,47 @@ void main() {
   });
 
   group('planning', () {
+    test('every dish in the library, alone and in pairs, works on one to four burners', () {
+      const planner = Planner(tries: 6);
+      final late = <String>[];
+      for (final d in dishes) {
+        for (final people in [1, 4, 8]) {
+          final menu = menuOf([d.id], people: people);
+          for (var burners = 1; burners <= 4; burners++) {
+            final plan = planner.plan(menu.steps, burners: burners);
+            expectFeasible(plan, menu.steps, burners);
+            if (burners >= 2 && people == 4) {
+              for (final w in plan.longWaits) {
+                late.add('${w.step.key} ${w.waits ~/ 60}/${w.allowed ~/ 60}');
+              }
+            }
+          }
+        }
+      }
+      expect(late, isEmpty, reason: late.join('\n'));
+      var n = 0;
+      for (var i = 0; i < dishes.length; i++) {
+        for (var j = i + 1; j < dishes.length; j++) {
+          final burners = 1 + n++ % 4;
+          final menu = menuOf([dishes[i].id, dishes[j].id], people: 1 + n % 8);
+          expectFeasible(planner.plan(menu.steps, burners: burners), menu.steps, burners);
+        }
+      }
+    });
+
+    test('one oven: shared when the heat is close, taken in turns when it is not', () {
+      final shared = menuOf(['lasagne', 'fries']);
+      expect({for (final s in shared.steps) ?s.oven}, {210});
+      expect(shared.steps.where((s) => s.id == ovenHot).length, 1);
+      expect(shared.instruction(shared.steps.firstWhere((s) => s.id == ovenOn)), contains('210°C'));
+      expectFeasible(const Planner().plan(shared.steps, burners: 2), shared.steps, 2);
+
+      final turns = menuOf(['margherita', 'cookies']);
+      final plan = const Planner().plan(turns.steps, burners: 2);
+      expectFeasible(plan, turns.steps, 2);
+      expect(plan.byKey['margherita/oven_on']!.start, greaterThanOrEqualTo(plan.byKey['cookies/bake']!.end));
+    });
+
     test('every meal of up to five dishes is feasible on one to four burners', () {
       const planner = Planner(tries: 12);
       var planned = 0;

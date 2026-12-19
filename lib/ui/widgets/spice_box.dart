@@ -5,9 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../../data/ingredients.dart';
 import '../../state/kitchen.dart';
-import '../thali/food.dart';
-import '../thali/thali_art.dart';
-import '../thali/thali_painter.dart';
+import '../table/art.dart';
+import '../table/food.dart';
+import '../table/table_painter.dart';
 import '../theme/tokens.dart';
 import 'controls.dart';
 
@@ -17,7 +17,16 @@ class SpiceBox extends StatelessWidget {
   const SpiceBox({super.key});
 
   static const order = ['turmeric', 'chilli_powder', 'coriander_powder', 'cumin', 'garam_masala', 'amchur', 'salt'];
-  static const _short = {
+  static const _english = {
+    'turmeric': 'Turmeric',
+    'chilli_powder': 'Chilli',
+    'coriander_powder': 'Coriander',
+    'cumin': 'Cumin',
+    'garam_masala': 'Garam masala',
+    'amchur': 'Mango powder',
+    'salt': 'Salt',
+  };
+  static const _hindi = {
     'turmeric': 'Haldi',
     'chilli_powder': 'Lal mirch',
     'coriander_powder': 'Dhania',
@@ -36,6 +45,7 @@ class SpiceBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = context.watch<Kitchen>();
+    final short = k.hindi ? _hindi : _english;
     return LayoutBuilder(
       builder: (context, box) {
         final side = math.min(box.maxWidth, 360.0);
@@ -53,7 +63,7 @@ class SpiceBox extends StatelessWidget {
                     rect: Rect.fromCircle(center: Offset(r, r) + seat(i) * r, radius: small),
                     child: Press(
                       onPressed: () => k.inPantry(id) == null ? k.put(id) : k.takeOut(id),
-                      label: '${_short[id]}, ${ingredients[id]!.name}',
+                      label: '${short[id]}, ${ingredients[id]!.name}',
                       checked: k.inPantry(id) != null,
                       excludeChild: true,
                       radius: small,
@@ -70,7 +80,7 @@ class SpiceBox extends StatelessWidget {
                           child: SizedBox(
                             width: small * 1.45,
                             child: Text(
-                              _short[id]!,
+                              short[id]!,
                               textAlign: TextAlign.center,
                               textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
                               style: anek(
@@ -112,11 +122,11 @@ class _BoxPainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .04),
     );
     final small = size.width * .139 / r;
-    final shader = ThaliArt.instance.katoriShader(-77, r * .985, const Offset(.1, .1), 0, const Color(0xFFFFFFFF), .4);
+    final shader = TableArt.instance.katoriShader(-77, r * .985, const Offset(.1, .1), 0, const Color(0xFFFFFFFF), .4);
     if (shader != null) {
       canvas.drawRect(Rect.fromCircle(center: Offset.zero, radius: r), Paint()..shader = shader);
     } else {
-      canvas.drawCircle(Offset.zero, r * .985, Paint()..shader = ThaliArt.steelFallback(r, Offset.zero));
+      canvas.drawCircle(Offset.zero, r * .985, Paint()..shader = TableArt.steelFallback(r, Offset.zero));
     }
     // A flat floor for the bowls to stand on.
     canvas.drawCircle(Offset.zero, r * .895, Paint()..color = const Color(0xFF7F8C93));
@@ -163,7 +173,7 @@ class _SpicePainter extends CustomPainter {
       slot: 7000 + slot,
       level: level * .9,
       glow: spiceTones[id]!.$2,
-      food: level > 0 ? ThaliArt.instance.spice(id, r * 2 * ratio) : null,
+      food: level > 0 ? TableArt.instance.spice(id, r * 2 * ratio) : null,
       turn: slot / 7,
     );
   }

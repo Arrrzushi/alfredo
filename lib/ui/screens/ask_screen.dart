@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
-import '../../services/assistant.dart';
+import '../../services/assistant.dart' show Assistant;
 import '../../services/voice.dart';
 import '../../state/cooking.dart';
 import '../../state/kitchen.dart';
@@ -12,9 +12,9 @@ import '../../state/talk.dart';
 import '../theme/tokens.dart';
 import '../widgets/controls.dart';
 import '../widgets/icons.dart';
+import 'settings_sheet.dart';
 
-/// Ask anything. Four questions are answered on the device, the rest needs
-/// Gemini.
+/// Ask anything. Four questions are answered on the device, the rest needs AI.
 class AskScreen extends StatelessWidget {
   const AskScreen({super.key, this.cooking});
   final Cooking? cooking;
@@ -134,10 +134,15 @@ class _AskState extends State<_Ask> {
                     children: [
                       Text(
                         talk.canChat
-                            ? 'Ask about a step, a swap or a mistake, or send a photo of the pan. Questions go to Gemini with your menu and pantry.'
-                            : 'This build has no Gemini key, so Alfredo only answers the four questions below. Those are worked out on this device from your pantry and plan.',
+                            ? 'Ask about a step, a swap or a mistake${talk.seesPhotos ? ', or send a photo of the pan' : ''}. Questions go to ${talk.who}, with your menu and what is in your kitchen.'
+                            : 'Without AI, Alfredo answers the four questions below. They are worked out on this device from your kitchen and plan.',
                         style: anek(17.5, height: 1.38, color: Tone.wet),
                       ),
+                      if (!talk.canChat)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Align(alignment: Alignment.centerLeft, child: QuietButton('Set up AI to ask anything', glyph: Glyph.key, onPressed: () => showSettings(context, ai: true))),
+                        ),
                       const SizedBox(height: 16),
                       Wrap(
                         spacing: 8,
@@ -184,11 +189,11 @@ class _AskState extends State<_Ask> {
                           ),
                         Row(
                           children: [
-                            IconPress(Glyph.camera, label: 'Add a photo', onPressed: _pick),
+                            if (talk.seesPhotos) IconPress(Glyph.camera, label: 'Add a photo', onPressed: _pick),
                             Expanded(
                               child: TextBar(
                                 controller: _text,
-                                hint: _listening ? 'Listening' : 'The dal is too thick',
+                                hint: _listening ? 'Listening' : 'The sauce is too thin',
                                 action: TextInputAction.send,
                                 onChanged: (_) => setState(() {}),
                                 onSubmitted: (_) => _send(),

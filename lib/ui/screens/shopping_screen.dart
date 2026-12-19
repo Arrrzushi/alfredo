@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../data/ingredients.dart';
 import '../../engine/dish.dart';
 import '../../state/kitchen.dart';
 import '../theme/tokens.dart';
@@ -11,10 +10,10 @@ import '../widgets/icons.dart';
 import '../words.dart';
 import 'page.dart';
 
-/// What the thali needs, minus what is in the pantry.
+/// What the table needs, minus what is in the kitchen.
 class ShoppingScreen extends StatefulWidget {
-  const ShoppingScreen({super.key, required this.onThali});
-  final VoidCallback onThali;
+  const ShoppingScreen({super.key, required this.onTable});
+  final VoidCallback onTable;
 
   @override
   State<ShoppingScreen> createState() => _ShoppingScreenState();
@@ -49,28 +48,28 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
 
     final String intro;
     if (k.chosen.isEmpty) {
-      intro = 'Put dishes on the thali and whatever you lack for them shows up here.';
+      intro = 'Put dishes on the table, and whatever you lack for them shows up here.';
     } else if (list.isEmpty) {
-      intro = 'You have everything for ${listed([for (final d in k.chosen) d.name.toLowerCase()])}.';
+      intro = 'You have everything for ${listed([for (final d in k.chosen) inLine(d.name)])}.';
     } else if (k.pantry.isEmpty) {
-      intro = 'Everything for ${k.people}. Tell the pantry what you already have and this gets shorter.';
+      intro = 'Everything for ${k.people}. Fill in your kitchen and this gets shorter.';
     } else {
-      intro = 'For ${k.people}, after taking off what is in the pantry.';
+      intro = 'For ${k.people}, after taking off what is in your kitchen.';
     }
 
     final left = <Widget>[
       Text(intro, style: anek(18, height: 1.35)),
       if (k.chosen.isEmpty) ...[
         const SizedBox(height: 16),
-        Align(alignment: Alignment.centerLeft, child: QuietButton('Choose dishes', glyph: Glyph.thali, onPressed: widget.onThali)),
+        Align(alignment: Alignment.centerLeft, child: QuietButton('Choose dishes', glyph: Glyph.plate, onPressed: widget.onTable)),
       ],
       for (final aisle in Aisle.values)
         if (list.where((m) => m.ingredient.aisle == aisle).toList() case final items when items.isNotEmpty) ...[
-          Heading(aisleNames[aisle]!),
+          Heading(aisle.title),
           for (final m in items)
             TickRow(
               text: m.text,
-              note: 'For ${listed([for (final d in m.dishes) d.toLowerCase()])}',
+              note: 'For ${listed([for (final d in m.dishes) inLine(d)])}',
               ticked: k.isTicked(m.ingredient.id),
               onPressed: () => k.tick(m.ingredient.id),
             ),
@@ -119,7 +118,7 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
               'Put ${count(basket, 'thing')} away',
               onPressed: () {
                 final n = k.unpack();
-                tell(context, '${count(n, 'thing')} put away. The pantry is up to date');
+                tell(context, '${count(n, 'thing')} put away. Your kitchen is up to date');
               },
             ),
     );

@@ -33,11 +33,11 @@ class _Tonight extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _Row(
-          title: 'Dinner at',
+          title: '${mealWord(at)} at',
           note: k.wanted == null ? 'As soon as it can be ready' : 'Start at ${clock(context, k.startBy)}',
           child: StepDial(
             text: '$time${half.isEmpty ? '' : ' $half'}',
-            what: 'time before dinner',
+            what: 'time before you eat',
             less: k.wanted == null ? null : () => move(-15),
             more: () => move(15),
           ),

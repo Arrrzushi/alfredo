@@ -1,7 +1,7 @@
 name: alfredo
-description: Plans every dish of an Indian meal around your burners and your hands, so everything lands hot together.
+description: Cooks anything you feel like, from what is in your kitchen, with every dish landing hot together.
 publish_to: none
-version: 2.0.0+2
+version: 2.1.0+3
 
 environment:
   sdk: ^3.10.0
@@ -28,6 +28,7 @@ dependencies:
   firebase_core: ^4.2.0
   firebase_auth: ^6.1.0
   cloud_firestore: ^6.0.3
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
@@ -42,9 +43,11 @@ flutter:
     - shaders/katori.frag
     - shaders/food.frag
     - shaders/steam.frag
+    - shaders/ware.frag
 
   assets:
     - assets/fonts/OFL.txt
+    - assets/ai.json
 
   fonts:
     - family: Anek

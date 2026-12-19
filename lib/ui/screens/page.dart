@@ -16,7 +16,7 @@ class SplitPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final heading = Semantics(header: true, child: Text(title, style: anek(wide ? 60 : 44, weight: 780, width: 112, height: 1, spacing: -.8)));
+    final heading = PageTitle(title);
     Widget column(List<Widget> children) => DefaultTextStyle.merge(
       style: anek(17, color: Tone.wet),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
@@ -53,6 +53,22 @@ class SplitPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The name of a page. One word, so it gets smaller before it breaks.
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(text, style: anek(MediaQuery.sizeOf(context).width >= 900 ? 60 : 44, weight: 780, width: 112, height: 1, spacing: -.8)),
+    ),
+  );
 }
 
 class Heading extends StatelessWidget {
