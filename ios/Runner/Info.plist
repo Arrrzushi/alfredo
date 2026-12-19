@@ -46,7 +46,7 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Alfredo looks at your ingredients to add them to the pantry.</string>
+	<string>Alfredo looks at your ingredients to add them to your kitchen.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo of your ingredients or of a pan you have a question about.</string>
 	<key>NSMicrophoneUsageDescription</key>

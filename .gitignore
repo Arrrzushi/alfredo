@@ -92,3 +92,8 @@ app.*.map.json
 
 # Scripts
 create_commits.ps1
+
+# Keys and local state of the server function
+server/.dev.vars*
+server/.wrangler/
+server/node_modules/
